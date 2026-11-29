@@ -57,11 +57,11 @@ class Cockpit {
 function DrawThrusters(_draw, _atlas, _heading, _tick, _x, _y) {
     const phase = Math.floor(_tick / 2) % 4;
     const offsets = [[[-6,5],[-7,5],[-7,6],[-6,6]], [[7,5],[6,5],[6,6],[7,6]]];
-    const angle = _heading * Math.PI / 16;
+    const sine = SHIP_SINE[_heading], cosine = SHIP_SINE[(_heading + 8) & 31];
     const shape = EFFECT_SHAPES.thruster[(phase % 2) * 32 + _heading];
     for (const nozzle of offsets) {
         const [x, y] = nozzle[phase];
-        _draw(_x + x * Math.cos(angle) - y * Math.sin(angle),
-            _y + x * Math.sin(angle) + y * Math.cos(angle), shape, _atlas);
+        _draw(_x + ((x * cosine - y * sine) >> 16),
+            _y + ((x * sine + y * cosine) >> 16), shape, _atlas);
     }
 }

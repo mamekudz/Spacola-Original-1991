@@ -8,6 +8,8 @@
             if (_event.persisted) location.reload();
         });
     }
+    // Station lamp sequence at file offset $211F2, five updates per entry.
+    const stationLamp = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 4, 3, 2, 2, 3, 4, 4, 3, 2, 2, 3, 4, 4, 3, 2, 1, 1, 1, 1, 1, 1, 2, 3, 4, 4, 3, 2, 2, 3, 4, 4, 3, 2];
     const player = document.querySelector("#player");
     const galaxy = new Galaxy();
     const fleet = new Image();
@@ -153,23 +155,18 @@
             const dy = WorldDelta(station.y - cameraY);
             _RadarContact(dx, dy, "station");
             _DrawShape(context, EFFECT_SHAPES.station[0], cx + dx, cy + dy, effects);
-            const lamp = [1, 2, 3, 4, 4, 3, 2][Math.floor(tick / 8) % 7];
+            const lamp = stationLamp[Math.floor(tick / 5) % stationLamp.length];
             _DrawShape(context, EFFECT_SHAPES.station[lamp], cx + dx, cy + dy, effects);
         }
         for (const ship of system.visible) {
             const dx = ship.x - cameraX;
             const dy = ship.y - cameraY;
             for (const layer of ship.spec.layers) {
-                if (layer.requiresShield && !ship.shield) continue;
-                const damaged = ship.damageTime !== null && layer.damagedIds;
-                const ids = damaged || layer.ids;
-                const age = damaged ? Math.round((2 - ship.damageTime) * GAME_HZ) : tick;
-                const phase = Math.floor(age / 4) % ids.length;
-                const direction = layer.directions ? Math.round(_Wrap(ship.angle / (2 * Math.PI), 1) * layer.directions) % layer.directions : 0;
-                const id = ids[phase] + direction;
-                const [ox, oy] = layer.offsets[phase % layer.offsets.length];
-                const x = cx + dx + ox * Math.cos(ship.angle) - oy * Math.sin(ship.angle);
-                const y = cy + dy + ox * Math.sin(ship.angle) + oy * Math.cos(ship.angle);
+                const frame = ship.LayerFrame(layer);
+                if (!frame) continue;
+                const { id } = frame;
+                const x = cx + dx + frame.x;
+                const y = cy + dy + frame.y;
                 if (layer.sprite === "SP_STD") _DrawShape(context, EFFECT_SHAPES.thruster[id - 33], x, y, effects);
                 else {
                     const view = FLEET_SHAPES[layer.sprite].find(frame => frame.id === id);
@@ -187,14 +184,14 @@
         instruments.Draw(effects, galaxy, map.cells.indexOf(systemId), sectorCode, blink ? panelFrames[panelEvent] : 0);
         for (const pickup of galaxy.current.pickups) {
             const frame = pickup.ware ? EFFECT_SHAPES["looseWare" + ((system.id - 1) >> 3)][0]
-                : EFFECT_SHAPES.pickup[Math.floor(tick / 8) % 16];
+                : EFFECT_SHAPES.pickup[Math.floor((pickup.animationTick ?? 0) / (pickup.frameTicks ?? 8)) % 16];
             _DrawShape(context, frame,
                 cx + pickup.x - cameraX, cy + pickup.y - cameraY, effects);
         }
         for (const shot of galaxy.current.enemyShots) {
             if (shot.type === 60) {
                 const frames = [4, 4, 4, 3, 2, 1, 3, 2, 1, 3, 2, 1];
-                const id = frames[Math.floor(shot.age * 20) % frames.length];
+                const id = frames[Math.floor(Math.round(shot.age * GAME_HZ) / 3) % frames.length];
                 _DrawShape(context, FLEET_SHAPES.HURR.find(frame => frame.id === id), cx + shot.x - cameraX, cy + shot.y - cameraY);
             } else if (shot.laser) {
                 _DrawShape(context, FLEET_SHAPES.LASR.find(frame => frame.id === shot.heading + 1), cx + shot.x - cameraX, cy + shot.y - cameraY);
@@ -215,10 +212,10 @@
             _DrawShape(context, EFFECT_SHAPES.playerReturn[3], cx, cy + 4, effects);
             _DrawShape(context, EFFECT_SHAPES.playerReturn[4], cx, flight.returnHeight, effects);
         } else if (flight.shieldTicks && !_PlayerInactive()) {
-            _DrawShape(context, EFFECT_SHAPES.playerShield[tick % 2], cx, cy, effects);
+            _DrawShape(context, EFFECT_SHAPES.playerShield[Math.floor(tick / 3) % 2], cx, cy, effects);
         }
         for (const burst of bursts) {
-            _DrawShape(context, burst.frames[Math.floor(burst.age * 18)], cx + burst.x - cameraX, cy + burst.y - cameraY, effects);
+            _DrawShape(context, burst.frames[Math.floor(burst.age / (burst.frameTicks ?? 2))], cx + burst.x - cameraX, cy + burst.y - cameraY, effects);
         }
         if (aimPoint && !_PlayerInactive() && galaxy.lives > 0) _DrawShape(context, EFFECT_SHAPES.aim[0], aimPoint.x, aimPoint.y, effects);
     }
@@ -264,10 +261,10 @@
             }
             pendingFire = false;
             for (let i = bursts.length - 1; i >= 0; i--) {
-                bursts[i].age += step;
+                bursts[i].age++;
                 bursts[i].x += bursts[i].vx * step;
                 bursts[i].y += bursts[i].vy * step;
-                if (bursts[i].age * 18 >= bursts[i].frames.length) bursts.splice(i, 1);
+                if (bursts[i].age >= bursts[i].frames.length * (bursts[i].frameTicks ?? 2)) bursts.splice(i, 1);
             }
             galaxy.current.Step(flight, step, (_ship, vx, vy, awardPoints) => {
                 if (awardPoints) galaxy.AddScore(_ship.spec.killPoints);
@@ -296,6 +293,7 @@
                 _SaveGalaxy();
             }
             system.pickups = system.pickups.filter(pickup => {
+                pickup.animationTick = ((pickup.animationTick ?? 0) + 1) % ((pickup.frameTicks ?? 8) * 16);
                 const contact = system.AdvanceContact(pickup, flight, oldX, oldY, step, 14);
                 if (pickup.delay > 0) { pickup.delay = Math.max(0, pickup.delay - step); return true; }
                 if (_PlayerInactive() || !contact) return true;
@@ -331,7 +329,7 @@
             system.enemyShots = system.enemyShots.filter(shot => {
                 if (!system.AdvanceEnemyShot(shot, flight, oldX, oldY, step) || _PlayerInactive()) return shot.life > 0;
                 if (shot.type === 60) {
-                    bursts.push({ x: shot.x, y: shot.y, vx: shot.vx, vy: shot.vy, age: 0, frames: EFFECT_SHAPES.hurricaneImpact });
+                    bursts.push({ x: shot.x, y: shot.y, vx: shot.vx, vy: shot.vy, age: 0, frameTicks: 3, frames: EFFECT_SHAPES.hurricaneImpact });
                     if (!_PlayerInactive() && !flight.shieldTicks && system.EjectCargo(flight, shot)) audio.Play("LAUGHT");
                     return false;
                 }

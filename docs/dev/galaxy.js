@@ -1,5 +1,36 @@
 "use strict";
 
+// The fixed Jet hulls switch cardinal nozzles according to the thrust vector.
+const JET_NOZZLES = [
+    [1, 1, 1, 5, 5, 5, 5, 9, 9, 9, 9, 13, 13, 13, 13, 1],
+    [0, 0, 5, 0, 0, 0, 9, 0, 0, 0, 13, 0, 0, 0, 1, 0]
+];
+
+// $623C, sampled at the player's 32 headings (fleet uses every second entry).
+const SHIP_SINE = [0, 12785, 25079, 36409, 46340, 54491, 60547, 64276, 65536, 64276, 60547, 54491, 46340, 36409, 25079, 12785, 0, -12785, -25079, -36409, -46340, -54491, -60547, -64276, -65536, -64276, -60547, -54491, -46340, -36409, -25079, -12785];
+
+function ShipSector(dx, dy) {
+    const x = Math.abs(dx), y = Math.abs(dy);
+    let sector = 0;
+    for (const ratio of [13 / 64, 21 / 32, 1.5, 5]) {
+        if (x > y * ratio) sector++;
+    }
+    return (dy < 0 ? (dx < 0 ? 16 - sector : sector) : (dx < 0 ? 8 + sector : 8 - sector)) & 15;
+}
+
+// $1795E/$17A30: two incremental turns per call, with a reversible axis on type 32.
+function TurnShip(angle, target, spec) {
+    const centre = target * 16 + 8;
+    const distance = Math.abs(centre - angle);
+    if (spec.type === 32 && distance >= 70 && distance < 198) angle = (angle + 128) & 255;
+    for (let i = 0; i < 2 && (angle >> 4) !== target; i++) {
+        const delta = centre - angle;
+        const clockwise = delta >= 0 ? delta <= 128 : delta < -128;
+        angle = (angle + (clockwise ? 1 : -1) * (spec.turnStep ?? 4)) & 255;
+    }
+    return angle;
+}
+
 class FleetShip {
     constructor(_type, _id, _x, _y, _angle, _speed, _settings) {
         this.spec = _settings || SHIP_TYPES[_type];
@@ -16,6 +47,9 @@ class FleetShip {
         this.reload = this.spec.reloadTicks ?? 100;
         this.firePending = false;
         this.rotationTick = 0;
+        this.driveSector = ShipSector(Math.sin(_angle), -Math.cos(_angle));
+        this.driveAngle = this.driveSector * 16;
+        this.thrusting = false;
         this.mode = SHIP_METHODS[this.spec.methods.OnStep];
         this.OnHit = SHIP_METHODS[this.spec.methods.OnHit];
         this.OnDecide = SHIP_METHODS[this.spec.methods.OnDecide];
@@ -25,6 +59,29 @@ class FleetShip {
         this.shield = true;
         this.nextDecision = 0;
         this.damageTime = null;
+    }
+
+    LayerFrame(layer) {
+        if (layer.requiresShield && !this.shield) return null;
+        const plume = layer.sprite === "SP_STD";
+        if (plume && !this.thrusting) return null;
+        let sector = 0;
+        if (layer.nozzle) {
+            const direction = JET_NOZZLES[layer.nozzle - 1][this.driveSector];
+            if (!direction) return null;
+            sector = direction - 1;
+        } else if (layer.directions) {
+            sector = layer.turret ? (this.gunAngle ?? 0) >> 4
+                : this.driveSector;
+        }
+        const damaged = this.damageTime !== null && layer.damagedIds;
+        const ids = damaged || layer.ids;
+        const ticks = damaged ? Math.max(0, Math.round((2 - this.damageTime) * GAME_HZ)) : this.rotationTick;
+        const phase = Math.floor(ticks / (damaged ? layer.damagedFrameTicks : layer.frameTicks ?? (plume ? 2 : 4))) % ids.length;
+        const id = ids[phase] + sector * (plume ? 2 : 1);
+        const [x, y] = layer.offsets[phase % layer.offsets.length];
+        const cosine = SHIP_SINE[(sector * 2 + 8) & 31], sine = SHIP_SINE[sector * 2];
+        return { id, x: (x * cosine - y * sine) >> 16, y: (x * sine + y * cosine) >> 16 };
     }
 
     Bearing(_flight) { return Math.atan2(this.y - _flight.y, this.x - _flight.x); }
@@ -64,27 +121,17 @@ class FleetShip {
                 const length = Math.hypot(leadX, leadY);
                 if (!length) return false;
                 const turn = 2 * Math.PI;
-                const x = Math.abs(leadX);
-                const y = Math.abs(leadY);
-                // $177AC compares the absolute component ratio in a quadrant.
-                let sector = 0;
-                for (const ratio of [13 / 64, 21 / 32, 1.5, 5]) {
-                    if (x > y * ratio) sector++;
+                const aim = ShipSector(leadX, leadY);
+                const separate = this.spec.layers[0].turret;
+                const current = separate ? this.gunAngle ?? 0 : this.driveAngle;
+                const heading = TurnShip(current, aim, this.spec);
+                this.gunAngle = heading;
+                if (!separate) {
+                    this.driveAngle = heading;
+                    this.driveSector = heading >> 4;
+                    this.angle = heading * turn / 256;
                 }
-                const aim = leadY < 0 ? (leadX < 0 ? (16 - sector) % 16 : sector)
-                    : (leadX < 0 ? 8 + sector : 8 - sector);
-                this.gunAngle ??= 0;
-                if ((this.gunAngle >> 4) !== aim) {
-                    // $1795E/$17A30 turn up to twice. Firing waits for the next call.
-                    for (let attempt = 0; attempt < 2 && (this.gunAngle >> 4) !== aim; attempt++) {
-                        const delta = aim * 16 + 8 - this.gunAngle;
-                        const clockwise = delta >= 0 ? delta <= 128 : delta < -128;
-                        this.gunAngle = (this.gunAngle + (clockwise ? 1 : -1) * (this.spec.turnStep ?? 4) + 256) % 256;
-                    }
-                    this.angle = this.gunAngle * turn / 256;
-                    return false;
-                }
-                this.angle = this.gunAngle * turn / 256;
+                if ((current >> 4) !== aim) return false;
                 if (this.spec.firePattern === "turret") {
                     emit(speed * leadX / length, speed * leadY / length);
                     return true;
@@ -123,6 +170,18 @@ class FleetShip {
         while (Math.max(Math.abs(ax), Math.abs(ay)) > this.spec.acceleration) {
             ax /= 2;
             ay /= 2;
+        }
+        this.thrusting = Math.abs(ax) + Math.abs(ay) > 1e-8;
+        if (this.thrusting) {
+            const target = ShipSector(ax, ay);
+            if (this.spec.layers.some(layer => layer.nozzle)) this.driveSector = target;
+            else if (this.spec.layers.some(layer => layer.directions)) {
+                this.thrusting = (this.driveAngle >> 4) === target;
+                this.driveAngle = TurnShip(this.driveAngle, target, this.spec);
+                this.driveSector = this.driveAngle >> 4;
+                this.angle = this.driveAngle * Math.PI / 128;
+                if (!this.thrusting) return;
+            }
         }
         this.vx += ax * GAME_HZ * _dt;
         this.vy += ay * GAME_HZ * _dt;
@@ -172,14 +231,16 @@ class FleetShip {
             this.hasWare = false;
         }
         for (let n = 0; n < this.charge && this.spec.pickupPoints; n++) {
-            _system.pickups.push({ x: this.x, y: this.y, ..._system.ScatterVelocity(this), delay: 5 / GAME_HZ, points: this.spec.pickupPoints });
+            _system.pickups.push({ x: this.x, y: this.y, ..._system.ScatterVelocity(this), delay: 5 / GAME_HZ, frameTicks: 5 + (_system.RandomWord() & 32767) % 11, points: this.spec.pickupPoints });
         }
         this.charge = 0;
     }
 
     Step(_flight, _dt, _system, _onFire) {
+        this.thrusting = false;
         if (this.damageTime !== null && this.spec.methods.OnHit === "DropCharge") {
             this.angle -= Math.PI / 8 * GAME_HZ * _dt;
+            this.driveSector = ShipSector(Math.sin(this.angle), -Math.cos(this.angle));
             this.x += this.vx * _dt;
             this.y += this.vy * _dt;
             return;
@@ -217,7 +278,6 @@ class FleetShip {
         }
         this.x += this.vx * _dt;
         this.y += this.vy * _dt;
-        if (this.gunAngle === undefined && (this.vx || this.vy)) this.angle = Math.atan2(this.vx, -this.vy);
         const dx = WorldDelta(_flight.x - this.x);
         const dy = WorldDelta(_flight.y - this.y);
         const distance = Math.hypot(dx, dy);
@@ -629,6 +689,10 @@ class Galaxy {
             if (Array.isArray(record.pickups)) system.pickups = record.pickups.filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y) &&
                 ((p.ware === true && p.points === 0 && Number.isFinite(p.delay) && p.delay >= 0) ||
                     (Number.isSafeInteger(p.points) && p.points > 0)) && Number.isFinite(p.vx) && Number.isFinite(p.vy));
+            for (const item of system.pickups) {
+                if (!Number.isInteger(item.frameTicks) || item.frameTicks < 5 || item.frameTicks > 15) item.frameTicks = 8;
+                if (!Number.isInteger(item.animationTick) || item.animationTick < 0) item.animationTick = 0;
+            }
             if (Array.isArray(record.destroyed)) {
                 system.destroyed = new Set(record.destroyed.filter(_id => typeof _id === "string" && /^-?\d+,-?\d+\/\d+$/.test(_id)));
             }
@@ -651,6 +715,8 @@ class Galaxy {
                     if (Number.isInteger(d.charge) && d.charge >= 0 && d.charge <= ship.spec.maxCharge) ship.charge = d.charge;
                 } else continue;
                 Object.assign(ship, { x: d.x, y: d.y, vx: d.vx, vy: d.vy, angle: d.angle });
+                ship.driveSector = ShipSector(Math.sin(d.angle), -Math.cos(d.angle));
+                ship.driveAngle = ship.driveSector * 16;
                 if (ship.spec.methods.OnHit === "JetHit") {
                     ship.mode = SHIP_METHODS.Follow;
                     ship.state = 1;
