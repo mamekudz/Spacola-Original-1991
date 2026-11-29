@@ -24,6 +24,8 @@
         nav { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: center; padding: 1rem; }
         .language { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; color: #ccc; }
         .language select { font: inherit; color-scheme: dark; }
+        #quick-guide { width: min(32rem, 90vw); background: #080808; color: white; border: 1px solid white; }
+        #quick-guide::backdrop { background: rgb(0 0 0 / 65%); }
         #atlas-book { color: #ddd; }
         button { font: inherit; min-width: 3rem; padding: .4rem; }
         #cadence[aria-pressed="true"] { background: #fff; color: #111; outline: 2px solid #888; }
@@ -82,10 +84,17 @@
             <button id="pause" hidden>Pause (F4)</button>
             <button id="end" hidden>End flight (F3)</button>
             <button id="sound" aria-pressed="true">Sound (F5)</button>
+            <button id="guide-button" aria-keyshortcuts="F9">Quick guide</button>
             <button id="cadence" type="button" aria-pressed="false">Smooth 30 fps</button>
             <span class="language"><label for="language">Language</label><select id="language"></select></span>
             <a id="atlas-book" href="books/Spacola-en-US.pdf" target="_blank" rel="noopener">Star Atlas (PDF)</a>
         </nav>
+        <dialog id="quick-guide" aria-labelledby="guide-heading">
+            <h2 id="guide-heading">Quick guide</h2>
+            <p id="guide-keys"></p>
+            <p id="guide-flight"></p>
+            <form method="dialog"><button autofocus>OK</button></form>
+        </dialog>
         <form id="highscore-form" class="controls" hidden>
             <label for="highscore-name">Highscore name</label>
             <input id="highscore-name" name="player" required maxlength="23" autocomplete="off">

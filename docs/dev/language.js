@@ -26,7 +26,11 @@ function GameText(_source, _values) {
         const atlas = document.querySelector("#atlas-book");
         atlas.href = "books/Spacola-" + gameLanguage.locale + ".pdf";
         atlas.textContent = GameText("Star Atlas (PDF)");
+        document.querySelector("#guide-heading").textContent = GameText("Quick guide");
+        document.querySelector("#guide-keys").textContent = [GameText("Start flight (F1)"), GameText("Pause (F4)"), GameText("Sound (F5)")].join(" · ");
         for (const [element, source] of texts) element.textContent = GameText(source);
+        document.querySelector("#guide-flight").textContent = document.querySelector("#instructions").textContent;
+        document.querySelector("#guide-button").textContent = GameText("Quick guide") + " (F9)";
         for (const [element, attribute, source] of attributes) element.setAttribute(attribute, GameText(source));
     }
     picker.addEventListener("change", () => gameLanguage.Select(picker.value));

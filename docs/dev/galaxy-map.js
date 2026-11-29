@@ -9,8 +9,18 @@ class GalaxyMap {
         this.cells = _galaxy.MapCells();
         _image.addEventListener("load", () => { if (!_canvas.hidden) this.Draw(); });
         _canvas.addEventListener("pointermove", event => {
+            const box = _canvas.getBoundingClientRect();
+            this.pointer = event.pointerType === "touch" ? null : {
+                x: Math.floor((event.clientX - box.left) * _canvas.width / box.width),
+                y: Math.floor((event.clientY - box.top) * _canvas.height / box.height)
+            };
             const cell = this.CellAt(event);
-            if (cell >= 0) { this.focus = cell; this.Draw(); }
+            if (cell >= 0) this.focus = cell;
+            this.Draw();
+        });
+        _canvas.addEventListener("pointerleave", () => {
+            this.pointer = null;
+            this.Draw();
         });
         _canvas.addEventListener("click", event => {
             event.stopPropagation();
@@ -20,6 +30,7 @@ class GalaxyMap {
         _canvas.addEventListener("keydown", event => {
             const offsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8 };
             if (event.code in offsets) {
+                this.pointer = null;
                 this.focus = Math.max(0, Math.min(63, this.focus + offsets[event.code]));
                 this.Draw();
             } else if (["Space", "Enter"].includes(event.code)) {
@@ -39,6 +50,8 @@ class GalaxyMap {
 
     Open(_id) {
         this.focus = this.cells.indexOf(_id);
+        this.pointer = null;
+        this.canvas.style.cursor = "";
         this.canvas.hidden = false;
         this.canvas.focus();
         this.Draw();
@@ -71,5 +84,8 @@ class GalaxyMap {
         const id = this.cells[this.focus];
         const status = this.galaxy.systems[id - 1].delivered ? "Delivered" : this.galaxy.CanEnter(id) ? "" : "Locked";
         ctx.fillText([GameText("System <id/>", { id }), GameText(status)].filter(Boolean).join("  /  "), 248, 300);
+        const showPointer = this.pointer && this.image.naturalWidth;
+        this.canvas.style.cursor = showPointer ? "none" : "";
+        if (showPointer) tile(1, this.pointer.x, this.pointer.y);
     }
 }

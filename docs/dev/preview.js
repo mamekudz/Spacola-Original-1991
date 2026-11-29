@@ -688,13 +688,34 @@
     sound.addEventListener("click", _ToggleSound);
     window.addEventListener("blur", () => { if (flight) _ReleaseMouse(); });
 
+    const guide = document.querySelector("#quick-guide");
+    let resumeAfterGuide = false;
+    function OpenGuide() {
+        resumeAfterGuide = Boolean(flight && !paused && mapCanvas.hidden);
+        if (resumeAfterGuide) _SetPaused(true);
+        guide.showModal();
+    }
+    guide.addEventListener("close", () => {
+        if (resumeAfterGuide && flight && paused && mapCanvas.hidden) _SetPaused(false);
+        resumeAfterGuide = false;
+    });
+    document.querySelector("#guide-button").addEventListener("click", OpenGuide);
     document.addEventListener("keydown", _event => {
+        if (guide.open) {
+            if (_event.code === "F9") {
+                _event.preventDefault();
+                if (!_event.repeat) guide.close();
+            }
+            return;
+        }
         if (_event.target.closest?.("#highscore-form")) return;
-        if (_event.target.id === "language" && !/^F[1-5]$/.test(_event.code)) return;
+        if (_event.target.id === "language" && !/^F[1-59]$/.test(_event.code)) return;
         if (_event.altKey || _event.metaKey) return;
         const code = _event.code;
         if (endingFrame && code !== "F5") return;
-        if (code === "F1" && !flight) {
+        if (code === "F9" && !_event.ctrlKey) {
+            if (!_event.repeat) OpenGuide();
+        } else if (code === "F1" && !flight) {
             _OpenMap();
         } else if (code === "KeyM" && flight) {
             _OpenMap();
