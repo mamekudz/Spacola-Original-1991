@@ -1,6 +1,6 @@
 "use strict";
 
-// Fixed simulation step. These flight parameters are provisional.
+// Fixed simulation step for the monochrome ST version.
 class Flight {
     constructor() {
         this.x = 0;
@@ -52,8 +52,11 @@ class Flight {
         const dx = Math.sin(angle);
         const dy = -Math.cos(angle);
         if (_controls.thrust) {
-            this.vx += dx * (7 / 16) * GAME_HZ * GAME_HZ * _dt;
-            this.vy += dy * (7 / 16) * GAME_HZ * GAME_HZ * _dt;
+            // $161EA..$1622C multiplies the table values by seven and shifts right by four.
+            const ax = (7 * SHIP_SINE[this.heading]) >> 4;
+            const ay = (-7 * SHIP_SINE[(this.heading + 8) & 31]) >> 4;
+            this.vx += ax / 65536 * GAME_HZ * GAME_HZ * _dt;
+            this.vy += ay / 65536 * GAME_HZ * GAME_HZ * _dt;
         }
         this.x += this.vx * _dt;
         this.y += this.vy * _dt;

@@ -187,6 +187,13 @@
             if (ship.removed) continue;
             const dx = ship.x - cameraX;
             const dy = ship.y - cameraY;
+            if (ship.hasWare) {
+                // $19FE0 draws ware 2 before the hull, rotating offset (0,10).
+                const sector = ship.driveSector * 2;
+                const ware = EFFECT_SHAPES["looseWare" + ((system.id - 1) >> 3)][0];
+                _DrawShape(context, ware, cx + dx + ((-10 * SHIP_SINE[sector]) >> 16),
+                    cy + dy + ((10 * SHIP_SINE[(sector + 8) & 31]) >> 16), effects);
+            }
             for (const layer of ship.spec.layers) {
                 const frame = ship.LayerFrame(layer);
                 if (!frame) continue;
@@ -371,7 +378,8 @@
                 audio.Play("ROCKEXPL");
             }
             for (const ship of system.visible) {
-                if (ship.removed || _PlayerInactive() || !ship.OverlapsPlayer(flight)) continue;
+                // $E628/$E63A: player against the fleet on even phases of the normal loop.
+                if ((system.frame & 1) || ship.removed || _PlayerInactive() || !ship.OverlapsPlayer(flight)) continue;
                 if (ship.ContactWithPlayer(flight,system)) {
                     bursts.push({x:ship.x,y:ship.y,vx:ship.vx,vy:ship.vy,age:0,frames:EFFECT_SHAPES["burst"+(ship.spec.deathBurst||3)]});
                     if (ship.spec.sound) audio.Play(ship.spec.sound);
