@@ -29,6 +29,12 @@ class Flight {
 
     AdvanceShots(_dt) {
         for (const shot of this.shots) {
+            shot.oldX = shot.x; shot.oldY = shot.y;
+            if (shot.target && !shot.target.removed) {
+                const dx = WorldDelta(shot.target.x - shot.x), dy = WorldDelta(shot.target.y - shot.y);
+                const length = Math.hypot(dx, dy) || 1;
+                shot.vx = dx * 360 / length; shot.vy = dy * 360 / length;
+            }
             shot.x += shot.vx * _dt;
             shot.y += shot.vy * _dt;
             shot.life -= _dt;
@@ -46,19 +52,39 @@ class Flight {
         const dx = Math.sin(angle);
         const dy = -Math.cos(angle);
         if (_controls.thrust) {
-            this.vx += dx * 90 * _dt;
-            this.vy += dy * 90 * _dt;
+            this.vx += dx * (7 / 16) * GAME_HZ * GAME_HZ * _dt;
+            this.vy += dy * (7 / 16) * GAME_HZ * GAME_HZ * _dt;
         }
         this.x += this.vx * _dt;
         this.y += this.vy * _dt;
         this.AdvanceShots(_dt);
-        if (!_controls.fire) return false;
+        this.reload = Math.max(0,(this.reload || 0) - _dt);
+        const gear = _controls.gear || {};
+        if (!_controls.fire && !(gear.Q && _controls.held && !this.reload)) return false;
+        this.reload = 5 / GAME_HZ;
         const length = Math.hypot(_controls.x, _controls.y);
         const shotX = length ? _controls.x / length : dx;
         const shotY = length ? _controls.y / length : dy;
-        this.shots.push({ x: this.x, y: this.y,
-            vx: this.vx + shotX * 240, vy: this.vy + shotY * 240,
-            life: 1.6 });
+        const speed = 11 * GAME_HZ;
+        const shoot = (side,sign) => {
+            const x = this.x - shotY * side, y = this.y + shotX * side;
+            this.shots.push({x,y,oldX:x,oldY:y,vx:this.vx + shotX*speed*sign,vy:this.vy + shotY*speed*sign,life:(gear.L ? 25 : 15) / GAME_HZ});
+        };
+        const sides = gear.P ? [-4,4] : [0];
+        for (const side of sides) {
+            shoot(side,1);
+            if (gear.B) shoot(side,-1);
+        }
+        if (gear.missiles > 0) {
+            const targets = (_controls.targets || []).filter(ship => !ship.removed);
+            shoot(0,1);
+            const missile = this.shots.at(-1);
+            missile.guided = true;
+            if (targets.length) missile.target = targets.reduce((best,ship) => Math.hypot(ship.x-this.x,ship.y-this.y) <
+                Math.hypot(best.x-this.x,best.y-this.y) ? ship : best);
+            missile.life = 8;
+            gear.missiles--;
+        }
         return true;
     }
 }

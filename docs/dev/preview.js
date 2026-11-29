@@ -117,6 +117,12 @@
             ctx.fillRect(x - 2, y - 2, 4, 4);
             ctx.fillStyle = "white";
             ctx.fillRect(x - 1, y - 1, 2, 2);
+        } else if (kind === "supply") {
+            for (let i=-2;i<=2;i++) {
+                ctx.fillStyle = "white";
+                ctx.fillRect(x+i,y+2-Math.abs(i),1,1);
+                ctx.fillRect(x+i,y-2+Math.abs(i),1,1);
+            }
         } else if (kind === "station") {
             ctx.fillRect(x - 3, y - 3, 7, 7);
             ctx.strokeStyle = "white";
@@ -158,7 +164,27 @@
             const lamp = stationLamp[Math.floor(tick / 5) % stationLamp.length];
             _DrawShape(context, EFFECT_SHAPES.station[lamp], cx + dx, cy + dy, effects);
         }
+        for (const box of system.nearSupplies) {
+            if (box.hole) {
+                const dx = WorldDelta(box.hole.x-cameraX), dy = WorldDelta(box.hole.y-cameraY);
+                _RadarContact(dx,dy,"ship");
+                _DrawShape(context,EFFECT_SHAPES.blackHole[Math.floor(tick/3)%3],cx+dx,cy+dy,effects);
+            }
+            if (box.kind === "N") continue;
+            const dx = WorldDelta(box.x-cameraX), dy = WorldDelta(box.y-cameraY);
+            _RadarContact(dx,dy,"supply");
+            const shape = id => _DrawShape(context,EFFECT_SHAPES.supply[id-137],cx+dx,cy+dy,effects);
+            shape(140);
+            if (box.kind !== "E") shape(SUPPLY_SHAPES[box.kind]);
+        }
+        for (const rock of system.rocks) {
+            const dx=WorldDelta(rock.x-cameraX), dy=WorldDelta(rock.y-cameraY);
+            _RadarContact(dx,dy,"ship");
+            const frame=rock.small ? 1+Math.floor(rock.age/4)%3 : rock.frame;
+            _DrawShape(context,FLEET_SHAPES.STON[frame-1],cx+dx,cy+dy);
+        }
         for (const ship of system.visible) {
+            if (ship.removed) continue;
             const dx = ship.x - cameraX;
             const dy = ship.y - cameraY;
             for (const layer of ship.spec.layers) {
@@ -189,7 +215,11 @@
                 cx + pickup.x - cameraX, cy + pickup.y - cameraY, effects);
         }
         for (const shot of galaxy.current.enemyShots) {
-            if (shot.type === 60) {
+            if (shot.mine) {
+                const tick = Math.floor(shot.age * GAME_HZ);
+                const frame = tick < 30 ? FLEET_SHAPES.FJET[3+Math.floor(tick/10)] : FLEET_SHAPES.MINE[Math.floor(tick/2)%2];
+                _DrawShape(context,frame,cx+shot.x-cameraX,cy+shot.y-cameraY);
+            } else if (shot.type === 60) {
                 const frames = [4, 4, 4, 3, 2, 1, 3, 2, 1, 3, 2, 1];
                 const id = frames[Math.floor(Math.round(shot.age * GAME_HZ) / 3) % frames.length];
                 _DrawShape(context, FLEET_SHAPES.HURR.find(frame => frame.id === id), cx + shot.x - cameraX, cy + shot.y - cameraY);
@@ -203,7 +233,10 @@
         if (!_PlayerInactive() && controls.thrust) DrawThrusters((x, y, shape, atlas) => _DrawShape(context, shape, x, y, atlas),
             effects, flight.heading, tick, cx, cy);
         for (const shot of flight.shots) {
-            _DrawShape(context, EFFECT_SHAPES.shot[0], cx + shot.x - cameraX, cy + shot.y - cameraY, effects);
+            if (shot.guided) {
+                const heading = (Math.round(Math.atan2(shot.vx,-shot.vy) * 8 / Math.PI)+16)%16;
+                _DrawShape(context,FLEET_SHAPES.ROCK[heading],cx+shot.x-cameraX,cy+shot.y-cameraY);
+            } else _DrawShape(context, EFFECT_SHAPES.shot[0], cx + shot.x - cameraX, cy + shot.y - cameraY, effects);
         }
         if (!_PlayerInactive() && galaxy.lives > 0) _DrawSprite(player, Math.round(flight.heading) % 32, cx, cy);
         if (flight.returnHeight) {
@@ -244,7 +277,7 @@
             if (_PlayerInactive()) flight.AdvanceShots(step);
             const oldX = flight.x;
             const oldY = flight.y;
-            if (!_PlayerInactive() && flight.Step({ ...controls, fire: pendingFire }, step)) audio.Play("SHOT");
+            if (!_PlayerInactive() && flight.Step({ ...controls, fire: pendingFire, held: controls.fire, gear:galaxy.gear, targets:galaxy.current.visible }, step)) audio.Play("SHOT");
             // $1627A compares the squared integer displacement per game update.
             const speedSquared = Math.floor(flight.vx * step) ** 2 + Math.floor(flight.vy * step) ** 2;
             const band = speedSquared >= 40000 ? 2 : Number(speedSquared >= 2500);
@@ -310,8 +343,39 @@
                 return false;
             });
             let hit = false;
+            const contact = (object,radius) => Crossed(WorldDelta((object.oldX ?? object.x)-oldX),
+                WorldDelta((object.oldY ?? object.y)-oldY),WorldDelta(object.x-flight.x),WorldDelta(object.y-flight.y),radius);
+            for (const box of system.nearSupplies) {
+                if (_PlayerInactive() || !contact(box,15)) continue;
+                const used = system.UseSupply(box,galaxy,flight);
+                if (used) { audio.Play(used === "C" ? "CREDIT" : used === "F" ? "FALSCALL" : "GETWARE"); _SaveGalaxy(); }
+            }
+            for (const r of [...system.rocks]) {
+                const shot = flight.shots.findIndex(p => Crossed(WorldDelta((p.oldX??p.x)-r.oldX),WorldDelta((p.oldY??p.y)-r.oldY),
+                    WorldDelta(p.x-r.x),WorldDelta(p.y-r.y),r.radius+1));
+                if (shot >= 0) flight.shots.splice(shot,1);
+                const ram = !_PlayerInactive() && contact(r,r.radius+5);
+                const alien = system.visible.find(ship => !ship.removed && ship.spec.destroyedOnContact?.includes(r.small?3:2)
+                    && Math.hypot(ship.x-r.x,ship.y-r.y) < r.radius+6);
+                if (alien) system.RemoveShip(alien);
+                if (!ram) r.touching = false;
+                if (shot < 0 && !ram && !alien) continue;
+                if (ram && flight.shieldTicks && shot < 0 && !alien) {
+                    if (!r.touching) FleetShip.prototype.Deflect.call(Object.assign(r,{spec:{mass:r.small?300:2000}}),flight,1000);
+                    r.touching = true;
+                    continue;
+                }
+                if (ram && !flight.shieldTicks) hit = true;
+                system.BreakRock(r);
+                bursts.push({x:r.x,y:r.y,vx:r.vx,vy:r.vy,age:0,frames:EFFECT_SHAPES.burst3});
+                audio.Play("ROCKEXPL");
+            }
             for (const ship of system.visible) {
-                if (_PlayerInactive() || Math.hypot(ship.x - flight.x, ship.y - flight.y) > 12) continue;
+                if (ship.removed || _PlayerInactive() || !contact(ship,12)) continue;
+                if (ship.ContactWithPlayer(flight,system)) {
+                    bursts.push({x:ship.x,y:ship.y,vx:ship.vx,vy:ship.vy,age:0,frames:EFFECT_SHAPES["burst"+(ship.spec.deathBurst||3)]});
+                    if (ship.spec.sound) audio.Play(ship.spec.sound);
+                }
                 if (ship.hasWare && ship.spec.wareDestination === "player") {
                     ship.hasWare = false;
                     ship.nextDecision = 0;
@@ -353,6 +417,7 @@
                 }
             } else if (hit && !flight.shieldTicks && !_PlayerInactive()) {
                 galaxy.lives--;
+                galaxy.gear = {missiles:0};
                 if (galaxy.lives) flight.BeginReturn();
                 const variant = [1, 5, 6, 7][galaxy.current.RandomWord() & 3];
                 playerExplosion = { x: flight.x, y: flight.y, vx: flight.vx, vy: flight.vy, age: 0, frames: EFFECT_SHAPES["burst" + variant] };
@@ -713,7 +778,16 @@
         if (_event.altKey || _event.metaKey) return;
         const code = _event.code;
         if (endingFrame && code !== "F5") return;
-        if (code === "F9" && !_event.ctrlKey) {
+        if (code === "F8" && !mapCanvas.hidden && !_event.ctrlKey) {
+            if (!_event.repeat) {
+                const id = galaxy.CompleteNextSystem(map.cells[map.focus]);
+                if (id !== null) {
+                    map.focus = map.cells.indexOf(id);
+                    map.Draw();
+                    _SaveGalaxy();
+                }
+            }
+        } else if (code === "F9" && !_event.ctrlKey) {
             if (!_event.repeat) OpenGuide();
         } else if (code === "F1" && !flight) {
             _OpenMap();

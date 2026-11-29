@@ -40,7 +40,7 @@ class FleetShip {
         this.x = _x;
         this.y = _y;
         this.angle = _angle;
-        this.speed = _speed;
+        this.ticksUntilLaunch = 0;
         this.side = _angle < Math.PI ? -1 : 1;
         this.range = this.spec.nearDistance;
         this.vx = this.vy = 0;
@@ -78,17 +78,17 @@ class FleetShip {
         const ids = damaged || layer.ids;
         const ticks = damaged ? Math.max(0, Math.round((2 - this.damageTime) * GAME_HZ)) : this.rotationTick;
         const phase = Math.floor(ticks / (damaged ? layer.damagedFrameTicks : layer.frameTicks ?? (plume ? 2 : 4))) % ids.length;
-        const id = ids[phase] + sector * (plume ? 2 : 1);
+        const id = this.hatchTicks > 0 && layer.sprite === "FJET" ? 2 + Number(this.hatchTicks <= 5) : ids[phase] + sector * (plume ? 2 : 1);
         const [x, y] = layer.offsets[phase % layer.offsets.length];
         const cosine = SHIP_SINE[(sector * 2 + 8) & 31], sine = SHIP_SINE[sector * 2];
         return { id, x: (x * cosine - y * sine) >> 16, y: (x * sine + y * cosine) >> 16 };
     }
 
-    Bearing(_flight) { return Math.atan2(this.y - _flight.y, this.x - _flight.x); }
+    Bearing(_flight) { return Math.atan2(WorldDelta(this.y - _flight.y), WorldDelta(this.x - _flight.x)); }
 
     SteerOffset(target, dt, sideways) {
-        const dx = this.x - target.x;
-        const dy = this.y - target.y;
+        const dx = WorldDelta(this.x - target.x);
+        const dy = WorldDelta(this.y - target.y);
         const scale = this.range / (Math.hypot(dx, dy) || 1);
         const x = sideways ? -this.side * dy : dx;
         const y = sideways ? this.side * dx : dy;
@@ -158,20 +158,26 @@ class FleetShip {
     }
 
     Steer(_x, _y, _vx, _vy, _dt) {
-        const dx = _x - this.x;
-        const dy = _y - this.y;
-        const scale = Math.min(1, this.speed / Math.max(1, Math.hypot(dx, dy)));
-        const follow = Math.hypot(dx, dy) < 200;
-        const desiredX = dx * scale + (follow ? _vx || 0 : 0);
-        const desiredY = dy * scale + (follow ? _vy || 0 : 0);
-        const limit = Math.min(1, this.speed / Math.max(1, Math.hypot(desiredX, desiredY)));
-        let ax = desiredX * limit - this.vx;
-        let ay = desiredY * limit - this.vy;
-        while (Math.max(Math.abs(ax), Math.abs(ay)) > this.spec.acceleration) {
+        // $1ADAC takes the weapon callback instead of turning the same hull twice.
+        if (this.firePending && !this.spec.layers[0].turret) return;
+        const dx = WorldDelta(_x - this.x);
+        const dy = WorldDelta(_y - this.y);
+        // $1ADAC: normalize the position error, ASR.L #4, add target velocity,
+        // subtract own velocity, then halve both acceleration components together.
+        const ix = Math.round(dx), iy = Math.round(dy);
+        // $60C6 reads the integer high words; $60F0 rounds the numerators.
+        const distance = Math.floor(Math.hypot(Math.floor(dx), Math.floor(dy)));
+        const cruise = this.spec.driveSpeed ?? 100;
+        const targetX = distance ? Math.trunc(ix * cruise / distance) / 16 : 0;
+        const targetY = distance ? Math.trunc(iy * cruise / distance) / 16 : 0;
+        let ax = targetX + ((_vx || 0) - this.vx) / GAME_HZ;
+        let ay = targetY + ((_vy || 0) - this.vy) / GAME_HZ;
+        const limit = this.spec.acceleration || 3;
+        while (Math.max(Math.abs(ax), Math.abs(ay)) > limit) {
             ax /= 2;
             ay /= 2;
         }
-        this.thrusting = Math.abs(ax) + Math.abs(ay) > 1e-8;
+        this.thrusting = _dt > 0 && Math.max(Math.abs(ax), Math.abs(ay)) >= 1 / 65536;
         if (this.thrusting) {
             const target = ShipSector(ax, ay);
             if (this.spec.layers.some(layer => layer.nozzle)) this.driveSector = target;
@@ -183,11 +189,23 @@ class FleetShip {
                 if (!this.thrusting) return;
             }
         }
-        this.vx += ax * GAME_HZ * _dt;
-        this.vy += ay * GAME_HZ * _dt;
+        this.vx += ax * GAME_HZ * GAME_HZ * _dt;
+        this.vy += ay * GAME_HZ * GAME_HZ * _dt;
     }
 
-    Deflect(_shot) {
+    ContactWithPlayer(flight, system) {
+        const shielded = flight.shieldTicks > 0;
+        const destroy = this.spec.destroyedOnContact?.includes(37) ||
+            (!shielded && (this.type === "KM" || this.spec.shieldBounceOnContact?.includes(37)));
+        if (this.type === "KM" && !shielded) system.Split(this);
+        if (this.spec.bounceOnContact?.includes(37) || (shielded && this.spec.shieldBounceOnContact?.includes(37))) {
+            if (!destroy) this.Deflect(flight,1000);
+        }
+        if (destroy) system.RemoveShip(this);
+        return Boolean(destroy);
+    }
+
+    Deflect(_shot, otherMass = 300) {
         // $17F86 projects both velocities onto the line between integer positions.
         // The ST shifts 16.16 velocity left three before reading its high word.
         const word = value => (value << 16) >> 16;
@@ -201,18 +219,17 @@ class FleetShip {
         const py = word(Math.floor(_shot.vy * 8 / GAME_HZ));
         const shipDot = word(sx * dx + sy * dy);
         const shotDot = word(px * dx + py * dy);
-        const mass = this.spec.mass;
-        const shotMass = 300;
+        const mass = this.spec.mass ?? 300;
         function component(axis, velocity, dot, otherDot, ownMass, otherMass) {
             const normal = Math.trunc(dot * axis / divisor);
             const otherNormal = Math.trunc(otherDot * axis / divisor);
             const exchanged = Math.trunc(((ownMass - otherMass) * normal + 2 * otherMass * otherNormal) / (ownMass + otherMass));
             return (velocity - normal + exchanged) * GAME_HZ / 8;
         }
-        this.vx = component(dx, sx, shipDot, shotDot, mass, shotMass);
-        this.vy = component(dy, sy, shipDot, shotDot, mass, shotMass);
-        _shot.vx = component(dx, px, shotDot, shipDot, shotMass, mass);
-        _shot.vy = component(dy, py, shotDot, shipDot, shotMass, mass);
+        this.vx = component(dx, sx, shipDot, shotDot, mass, otherMass);
+        this.vy = component(dy, sy, shipDot, shotDot, mass, otherMass);
+        _shot.vx = component(dx, px, shotDot, shipDot, otherMass, mass);
+        _shot.vy = component(dy, py, shotDot, shipDot, otherMass, mass);
         return false;
     }
 
@@ -237,6 +254,8 @@ class FleetShip {
     }
 
     Step(_flight, _dt, _system, _onFire) {
+        this.oldX = this.x;
+        this.oldY = this.y;
         this.thrusting = false;
         if (this.damageTime !== null && this.spec.methods.OnHit === "DropCharge") {
             this.angle -= Math.PI / 8 * GAME_HZ * _dt;
@@ -255,7 +274,8 @@ class FleetShip {
             } else this.target = this.OnDecide(_flight, _dt, _system);
             this.nextDecision = this.spec.decisionSeconds || Infinity;
         }
-        this.mode(this.target, _dt, _system);
+        if (_system.canteenTicks > 0) this.Steer(this.x + WorldDelta(this.x-_flight.x), this.y + WorldDelta(this.y-_flight.y), 0, 0, _dt);
+        else this.mode(this.target, _dt, _system);
         if (this.hasWare && this.target === _system.activeStation &&
             Math.hypot(WorldDelta(this.target.x - this.x), WorldDelta(this.target.y - this.y)) < 12) {
             this.hasWare = false;
@@ -285,7 +305,7 @@ class FleetShip {
         this.rotationTick += _dt * GAME_HZ;
         const ticks = Math.floor(this.rotationTick) - previousTick;
         this.reload -= ticks;
-        if (this.spec.canFire && this.reload < 0 && distance >= this.spec.minAttackRange && distance < this.spec.attackRange) this.firePending = true;
+        if (!(_system.canteenTicks > 0) && this.spec.canFire && this.reload < 0 && distance >= this.spec.minAttackRange && distance < this.spec.attackRange) this.firePending = true;
         const shotCount = _system.enemyShots.length;
         if (this.firePending && this.FireAt(_flight, _system, dx, dy, distance)) {
             this.firePending = false;
@@ -335,6 +355,13 @@ function _Parameters(_token) {
     return Array.from(_token.matchAll(/\((-?\d*)\)/g), _match => Number(_match[1]));
 }
 
+// IDs indexed by the DGPO/DGPS letter decoder at $DA7E and $23EBC.
+const SUPPLY_SHAPES = {F:145,Q:142,P:139,L:149,B:138,A:144,R:143,S:141,W:148,C:137,H:146,D:147};
+function Crossed(ax, ay, bx, by, radius) {
+    const dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(ax + t * dx, ay + t * dy) <= radius;
+}
 class StarSystem {
     constructor(_id, _commands, _random = { state: 1 }) {
         this.random = _random;
@@ -346,18 +373,25 @@ class StarSystem {
         this.start = [0, 0];
         this.destroyed = new Set();
         this.pickups = [];
-        this.cargo = 1;
+        this.objectRules = [];
+        this.supplyStates = new Map();
+        this.sectorObjects = new Map();
+        this.rocks = [];
+        this.rockDistance = 0;
+        this.rockSector = null;
+        this.cargo = 7;
         this.delivered = false;
         this.stations = new Map();
         this.enemyShots = [];
         this.fragments = new Map();
         this.shipSettings = {};
         for (const [name, spec] of Object.entries(SHIP_TYPES)) {
-            this.shipSettings[name] = { ...spec, canFire: spec.weaponSwitch === "on" || (spec.weaponSwitch === "level" && spec.type === 29) };
+            this.shipSettings[name] = { ...spec, driveSpeed:[8,10,24,25,29].includes(spec.type) ? 200 : 100, canFire: spec.weaponSwitch === "on" || (spec.weaponSwitch === "level" && spec.type === 29) };
         }
         let area = null;
         let single = [];
         let mixed = [];
+        let supplies = [], rock = [], hole = [], formationSize = 1;
         for (const token of _commands) {
             const args = _Parameters(token);
             const armed = token[0] === "H" && this.shipSettings[token.slice(1)];
@@ -375,6 +409,14 @@ class StarSystem {
                 }
             } else if (/^DF(?:\(|$)/.test(token)) {
                 area = args.length ? [args[0], args[1], args[2] ?? args[0], args[3] ?? args[1]] : null;
+            } else if (token.startsWith("DGSF")) formationSize = Math.max(1,Math.min(20,args[0] || 1));
+            else if (token.startsWith("DGPO")) supplies = [token.slice(4)];
+            else if (token.startsWith("DGPS")) supplies = [...new Set(token.split("|").slice(1).filter(Boolean))];
+            else if (/^DGR(?:\(|$)/.test(token)) rock = args;
+            else if (/^DGB(?:\(|$)/.test(token)) hole = args;
+            else if (/^F[FOR](?:PO|PS|R|B)(?:\(|$)/.test(token)) {
+                const meteor = token[2] === "R", gravity = token[2] === "B";
+                this.objectRules.push({area, mode:token[1], chance:args[0] ?? 50, meteor, gravity, data:meteor ? rock : gravity ? hole : supplies});
             } else if (/^DI\w+$/.test(token)) single = [token.slice(2)];
             else if (token.startsWith("DCS") && this.shipSettings[single[0]]) {
                 const spec = this.shipSettings[single[0]];
@@ -384,18 +426,26 @@ class StarSystem {
                     const value = Number(raw);
                     return raw && Number.isInteger(value) && value >= min && value <= max ? value : fallback;
                 };
+                if (spec.sprite === "FJET") spec.minesEnabled = token.charCodeAt(3) === 249;
                 if (spec.weaponSwitch === "level") spec.canFire = token.charCodeAt(3) === 249;
                 spec.reloadTicks = arg(0, 0, 160, 100);
                 spec.shotSpeed = arg(1, 1, 14, 7);
                 spec.attackRange = arg(2, 50, 240, 149);
                 spec.minAttackRange = arg(3, 0, 50, 20);
             } else if (token.startsWith("DCI") && this.shipSettings[single[0]]) {
+                const speed = args[0];
+                this.shipSettings[single[0]].driveSpeed = speed >= 50 && speed <= 200 ? speed : 100;
+                const setting = (i,min,max,fallback) => args[i] >= min && args[i] <= max ? args[i] : fallback;
+                const spec = this.shipSettings[single[0]];
+                spec.acceleration = setting(1,8,60,48) / 16;
+                spec.farDistance = setting(3,100,400,200);
+                spec.nearDistance = setting(4,30,200,120);
                 const turn = args[5];
                 this.shipSettings[single[0]].turnStep = turn >= 4 && turn <= 16 ? turn : 8;
             } else if (token.startsWith("DGSM|")) mixed = token.split("|").slice(1).filter(Boolean);
             else if (/^F[FOR]S[FM](?:\(|$)/.test(token)) {
                 const types = token[3] === "M" ? mixed : single;
-                if (types.length) this.groups.push({ area, types: [...types] });
+                if (types.length) this.groups.push({ area, types: [...types], mode:token[1], chance:args[0] ?? 50, count:token[3] === "M" ? types.length : formationSize });
             } else if (/^SP(?:\(|$)/.test(token)) this.start = [args[0] ?? 0, args[1] ?? 0];
         }
     }
@@ -452,7 +502,7 @@ class StarSystem {
     Sector(_x, _y) {
         const key = _x + "," + _y;
         if (this.sectors.has(key)) return this.sectors.get(key);
-        // Sector membership uses DF ranges. Encounter sizes and placement are provisional.
+        // A sector stores up to twenty fleet entries ($21CC2); departures originate at its station ($21F2A).
         let seed = (Math.imul(this.id, 2654435761) ^ Math.imul(_x, 73856093) ^ Math.imul(_y, 19349663)) >>> 0;
         function _Random() {
             seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -460,15 +510,17 @@ class StarSystem {
         }
         const ships = [];
         let ordinal = 0;
-        for (const { area, types } of this.groups) {
-            if (area && (_x < area[0] || _x > area[2] || _y < area[1] || _y > area[3])) continue;
-            const phase = _Random() * Math.PI * 2;
-            for (const type of types) {
+        const station = this.Station(_x,_y);
+        for (const { area, types, mode, chance, count } of this.groups) {
+            const inside = !area || (_x >= area[0] && _y >= area[1] && _x <= area[2] && _y <= area[3]);
+            if ((mode === "O" ? inside : !inside) || (mode === "R" && Math.floor(_Random()*101) > chance)) continue;
+            for (let i=0;i<count && ships.length<20;i++) {
+                const type = types[i % types.length];
                 if (!SHIP_TYPES[type]) continue;
-                const angle = phase + _Random() * Math.PI * 2;
-                const radius = 70 + _Random() * 135;
-                ships.push(new FleetShip(type, key + "/" + ordinal++, (_x + 0.5) * SECTOR_SIZE + Math.sin(angle) * radius,
-                    (_y + 0.5) * SECTOR_SIZE + Math.cos(angle) * radius, angle, 16 + _Random() * 18, this.shipSettings[type]));
+                const angle = _Random() * Math.PI * 2;
+                const ship = new FleetShip(type,key+"/"+ordinal++,station.x,station.y,angle,0,this.shipSettings[type]);
+                ship.ticksUntilLaunch = ships.length * TIMER_HZ;
+                ships.push(ship);
             }
         }
         const remaining = ships.filter(_ship => !this.destroyed.has(_ship.id));
@@ -476,8 +528,113 @@ class StarSystem {
             if (ship.id.split("/")[0] === key) remaining.push(ship);
         }
         this.sectors.set(key, remaining);
-        for (const ship of remaining) this.liveShips.add(ship);
+        for (const ship of remaining) if (!ship.ticksUntilLaunch) this.liveShips.add(ship);
         return remaining;
+    }
+
+    Objects(x,y) {
+        const key = (x & 15) * 16 + (y & 15);
+        if (this.sectorObjects.has(key)) return this.sectorObjects.get(key);
+        const rng = McRandom((this.stationSeed ?? 0) + key + 1271);
+        const box = {key, x:(x + .5) * SECTOR_SIZE + rng(-1500,1500), y:(y + .5) * SECTOR_SIZE + rng(-1500,1500),
+            kind:"N", rockets:rng(1,10), delay:0};
+        for (const rule of this.objectRules) {
+            const a = rule.area;
+            const inside = !a || (x >= a[0] && y >= a[1] && x <= a[2] && y <= a[3]);
+            if ((rule.mode === "O" ? inside : !inside) || (rule.mode === "R" && rng(0,100) > rule.chance)) continue;
+            if (rule.gravity) box.hole = {x:(x+.5)*SECTOR_SIZE+rng(-1500,1500),y:(y+.5)*SECTOR_SIZE+rng(-1500,1500),
+                radius:rule.data[0] || 500, strength:rule.data[1] || 0};
+            else if (rule.meteor) box.belt = rule.data;
+            else if (rule.data.length) box.kind = rule.data[rng(0,rule.data.length-1)];
+        }
+        Object.assign(box,this.supplyStates.get(key));
+        this.sectorObjects.set(key,box);
+        return box;
+    }
+
+    Gravity(object, hole, dt) {
+        const dx=WorldDelta(hole.x-object.x), dy=WorldDelta(hole.y-object.y);
+        const square=dx*dx+dy*dy;
+        if (square > hole.radius*hole.radius) return;
+        if (square <= 12*12) {
+            object.x = this.RandomWord()-32768; object.y = this.RandomWord()-32768;
+            object.vx=0; object.vy=0;
+            return;
+        }
+        const shift=[11,10,9,8,7][Math.min(4,Math.max(0,hole.strength))];
+        const force=Math.sqrt((hole.radius*hole.radius-square)/square)*GAME_HZ*GAME_HZ/(2**shift);
+        object.vx += dx*force*dt;
+        object.vy += dy*force*dt;
+    }
+
+    UpdateRocks(flight, dt) {
+        const b = this.Objects(...this.coordinates);
+        if (this.rockSector !== b.key) {
+            this.rocks = [];
+            this.rockSector = b.key;
+            this.rockDistance = Infinity;
+        }
+        if (!(dt > 0)) return;
+        const [count, spread, speed, spacing] = b.belt || [];
+        this.rockDistance += Math.hypot(flight.vx, flight.vy) * dt;
+        if (count && this.rocks.filter(r => !r.small).length < count && this.rockDistance >= (spacing || 400)) {
+            const a = this.RandomWord() * Math.PI / 32768;
+            const dir = Math.hypot(flight.vx,flight.vy) > 0 ? Math.atan2(flight.vy,flight.vx) : a;
+            const bearing = dir + ((this.RandomWord() / 65535) * 2 - 1) * (spread || 0) * Math.PI / 128;
+            const distance = 402 + this.RandomWord()%101;
+            const velocity = (this.RandomWord() / 65536 + this.RandomWord() % ((speed || 0) + 1)) * GAME_HZ;
+            this.rocks.push({x:flight.x+distance*Math.cos(bearing), y:flight.y+distance*Math.sin(bearing),
+                vx:Math.cos(a)*velocity, vy:Math.sin(a)*velocity,
+                frame:4+(this.RandomWord()&1),radius:10,small:false,age:0});
+            this.rockDistance = 0;
+        }
+        for (const r of this.rocks) {
+            r.oldX = r.x; r.oldY = r.y;
+            r.x += r.vx*dt; r.y += r.vy*dt; r.age++;
+        }
+        this.rocks = this.rocks.filter(r => Math.hypot(WorldDelta(r.x-flight.x),WorldDelta(r.y-flight.y)) < 2500);
+    }
+
+    RemoveShip(ship) {
+        if (ship.removed) return;
+        ship.removed = true;
+        this.liveShips.delete(ship);
+        if (!this.fragments.delete(ship.id)) this.destroyed.add(ship.id);
+        const members = this.sectors.get(ship.id.split("/")[0]);
+        const index = members?.indexOf(ship) ?? -1;
+        if (index >= 0) members.splice(index,1);
+        ship.DropCargo(this);
+    }
+
+    BreakRock(r) {
+        const n = this.rocks.indexOf(r);
+        if (n < 0) return;
+        this.rocks.splice(n,1);
+        if (!r.small) {
+            const count = 1 + this.RandomWord()%3;
+            for (let i=0;i<count;i++) this.rocks.push({...r,...this.ScatterVelocity(r),
+                small:true,frame:1,radius:5,age:0});
+        }
+    }
+
+    UseSupply(box, galaxy, flight) {
+        const kind = box.kind;
+        if (!Object.hasOwn(SUPPLY_SHAPES, kind) || box.delay > 0) return;
+        const gear = galaxy.gear;
+        if ("QPLBH".includes(kind)) gear[kind] = true;
+        if (kind === "R") { gear.missiles++; box.rockets--; }
+        if (kind === "C") galaxy.lives++;
+        if (kind === "S") flight.shieldTicks += 30*TIMER_HZ;
+        if (kind === "D") this.cargo = Math.min(7, this.cargo*2);
+        if (kind === "F") this.canteenTicks = 10*TIMER_HZ;
+        if (kind === "A" || kind === "W") {
+            for (const pickup of this.pickups) if (Boolean(pickup.ware) === (kind === "W")) pickup.collector = {x:box.x,y:box.y};
+        }
+        if (kind === "D") box.delay = 30*TIMER_HZ;
+        else if (kind === "R" && box.rockets > 0) box.delay = 15;
+        else box.kind = "E";
+        this.supplyStates.set(box.key,{kind:box.kind,rockets:box.rockets,delay:box.delay});
+        return kind;
     }
 
     Station(x, y) {
@@ -548,20 +705,40 @@ class StarSystem {
         this.nearStations = [];
         this.coordinates = [SectorIndex(sx), SectorIndex(sy)];
         this.activeStation = this.Station(sx, sy);
+        this.nearSupplies = [];
+        this.UpdateRocks(_flight, _dt);
+        if (this.canteenTicks > 0 && _dt > 0) this.canteenTicks--;
         for (let y = sy - 1; y <= sy + 1; y++) {
             for (let x = sx - 1; x <= sx + 1; x++) {
-                this.Sector(SectorIndex(x), SectorIndex(y));
+                if (x === sx && y === sy) this.Sector(SectorIndex(x), SectorIndex(y));
                 this.nearStations.push(this.Station(x, y));
+                const box = this.Objects(SectorIndex(x),SectorIndex(y));
+                this.nearSupplies.push(box);
+                if (box.delay > 0 && _dt > 0) {
+                    box.delay--;
+                    this.supplyStates.get(box.key).delay = box.delay;
+                }
             }
         }
         for (const pickup of this.pickups) {
+            if (pickup.collector) {
+                const dx = WorldDelta(pickup.collector.x - pickup.x), dy = WorldDelta(pickup.collector.y - pickup.y);
+                const scale = Math.min(GAME_HZ, 180 / (Math.hypot(dx,dy) || 1));
+                pickup.vx = dx*scale; pickup.vy = dy*scale;
+            }
             pickup.x = _flight.x + WorldDelta(pickup.x - _flight.x);
             pickup.y = _flight.y + WorldDelta(pickup.y - _flight.y);
         }
+        const hole = this.Objects(...this.coordinates).hole;
+        if (hole && _dt) this.Gravity(_flight,hole,_dt);
         // A moving ship retains its identity independently of its birth sector.
         for (const ships of this.sectors.values()) {
             for (let i = ships.length - 1; i >= 0; i--) {
                 const ship = ships[i];
+                if (ship.ticksUntilLaunch > 0) {
+                    if (ships === this.sectors.get(this.coordinates.join(",")) && _dt > 0 && --ship.ticksUntilLaunch === 0) this.liveShips.add(ship);
+                    continue;
+                }
                 ship.x = _flight.x + WorldDelta(ship.x - _flight.x);
                 ship.y = _flight.y + WorldDelta(ship.y - _flight.y);
                 if (ship.damageTime !== null) ship.damageTime = Math.max(0, ship.damageTime - _dt);
@@ -572,8 +749,14 @@ class StarSystem {
                 if (!destroyed) {
                     if (Math.abs(ship.x - _flight.x) > SECTOR_SIZE + 256 ||
                         Math.abs(ship.y - _flight.y) > SECTOR_SIZE + 256) continue;
+                    const oldState = ship.state;
                     ship.Step(_flight, _dt, this, _onFire);
-                    const hit = _flight.shots.findIndex(shot => Math.hypot(shot.x - ship.x, shot.y - ship.y) <= 9);
+                    if (ship.type === "F" && ship.spec.minesEnabled && ship.state === 2 && oldState !== 2) ship.hatchTicks = 10;
+                    if (ship.hatchTicks > 0 && _dt && --ship.hatchTicks === 0) {
+                        this.enemyShots.push({mine:true, x:ship.x,y:ship.y,vx:_flight.vx,vy:_flight.vy,age:0,life:10});
+                    }
+                    if (hole && _dt) this.Gravity(ship,hole,_dt);
+                    const hit = _flight.shots.findIndex(shot => Crossed(WorldDelta((shot.oldX??shot.x)-ship.oldX), WorldDelta((shot.oldY??shot.y)-ship.oldY), WorldDelta(shot.x-ship.x), WorldDelta(shot.y-ship.y), 9));
                     if (hit >= 0) {
                         const [shot] = _flight.shots.splice(hit, 1);
                         destroyed = ship.OnHit(this, shot);
@@ -581,6 +764,7 @@ class StarSystem {
                     }
                 }
                 if (destroyed) {
+                    ship.removed = true;
                     ships.splice(i, 1);
                     this.liveShips.delete(ship);
                     if (!this.fragments.delete(ship.id)) this.destroyed.add(ship.id);
@@ -590,6 +774,19 @@ class StarSystem {
                 } else this.visible.push(ship);
             }
         }
+        for (let i=0;i<this.visible.length;i++) {
+            const a=this.visible[i];
+            if (a.removed) continue;
+            for (let j=i+1;j<this.visible.length;j++) {
+                const b=this.visible[j];
+                if (b.removed) continue;
+                if (!Crossed(WorldDelta(a.oldX-b.oldX),WorldDelta(a.oldY-b.oldY),WorldDelta(a.x-b.x),WorldDelta(a.y-b.y),10)) continue;
+                const destroyA=a.spec.destroyedOnContact?.includes(b.spec.type), destroyB=b.spec.destroyedOnContact?.includes(a.spec.type);
+                if (destroyB) { this.RemoveShip(b); _onHit?.(b,b.vx,b.vy,false); }
+                if (destroyA) { this.RemoveShip(a); _onHit?.(a,a.vx,a.vy,false); break; }
+            }
+        }
+        this.visible = this.visible.filter(ship=>!ship.removed);
     }
 }
 
@@ -598,6 +795,7 @@ class Galaxy {
         this.returnHeight = 0;
         this.score = 0;
         this.lives = 3;
+        this.gear = {missiles:0};
         this.visited = new Set();
         this.number = 23 + Math.floor(Math.random() * 154);
         this.suffix = Math.floor(Math.random() * 3);
@@ -618,7 +816,7 @@ class Galaxy {
         const system = this.current;
         const quantity = system.cargo;
         const result = system.Dock(flight, oldX, oldY);
-        if (result === "WINS") this.AddScore(quantity * CARGO_PRICES[(system.id - 1) >> 3]);
+        if (result === "WINS") this.AddScore(quantity * CARGO_PRICES[(system.id - 1) >> 3] * (this.gear.H ? 2 : 1));
         return result;
     }
 
@@ -641,28 +839,42 @@ class Galaxy {
         return this.visited.has(_id) || ((_id - 1) >> 3) <= (delivered >> 3);
     }
 
+    CompleteNextSystem(preferredId) {
+        const available = this.systems.filter(system => !system.delivered && this.CanEnter(system.id));
+        const untouched = available.filter(system => !this.visited.has(system.id));
+        const candidates = untouched.length ? untouched : available;
+        const system = candidates.find(system => system.id === preferredId) ?? candidates[0];
+        if (!system) return null;
+        system.delivered = true;
+        system.cargo = 0;
+        this.visited.add(system.id);
+        return system.id;
+    }
+
     Save(_flight) {
         if (_flight && this.current) {
             this.current.position = [_flight.x, _flight.y];
             this.returnHeight = _flight.returnHeight;
         }
-        const systems = this.systems.filter(_system => _system.position || _system.destroyed.size)
-            .map(_system => ({ id: _system.id, delivered: _system.delivered, cargo: _system.cargo, aliens: _system.aliens, position: _system.position, destroyed: [..._system.destroyed], pickups: _system.pickups,
+        const systems = this.systems.filter(_system => _system.delivered || _system.position || _system.destroyed.size)
+            .map(_system => ({ id: _system.id, delivered: _system.delivered, cargo: _system.cargo, supplies:[..._system.supplyStates], aliens: _system.aliens, position: _system.position, destroyed: [..._system.destroyed], pickups: _system.pickups,
                 damagedShips: [..._system.sectors.values()].flat().filter(ship => ship.damageTime !== null || !ship.shield || ship.hasWare || ship.charge !== ship.spec.initialCharge)
                     .map(({ id, x, y, vx, vy, angle, shield, charge, damageTime, hasWare }) => ({ id, x, y, vx, vy, angle, shield, charge, damageTime, hasWare })),
                 fragments: [..._system.fragments.values()].map(({ id, x, y, vx, vy }) => ({ id, x, y, vx, vy })) }));
-        return { version: 2, systems, returnHeight: this.returnHeight, randomState: this.random.state, number: this.number, suffix: this.suffix, score: this.score, lives: this.lives, visited: [...this.visited] };
+        return { version: 2, systems, gear:{...this.gear}, returnHeight: this.returnHeight, randomState: this.random.state, number: this.number, suffix: this.suffix, score: this.score, lives: this.lives, visited: [...this.visited] };
     }
 
     Restore(saved) {
         if (![1, 2].includes(saved?.version) || !Array.isArray(saved.systems)) return;
+        for (const key of ["Q","P","L","B","H"]) this.gear[key] = saved.gear?.[key] === true;
+        this.gear.missiles = Number.isSafeInteger(saved.gear?.missiles) ? Math.max(0,saved.gear.missiles) : 0;
         const height = saved.returnHeight;
         this.returnHeight = Number.isInteger(height) && height > 192 && height <= 600 && height % 3 === 0 ? height : 0;
         if (Number.isInteger(saved.randomState) && saved.randomState > 0 && saved.randomState <= 0xffffffff) this.random.state = saved.randomState;
         if (Number.isInteger(saved.number) && saved.number >= 23 && saved.number <= 176) this.number = saved.number;
+        if (Number.isSafeInteger(saved.lives) && saved.lives >= 0) this.lives = saved.lives;
         if ([0, 1, 2].includes(saved.suffix)) this.suffix = saved.suffix;
         if (Number.isSafeInteger(saved.score) && saved.score >= 0) this.score = saved.score;
-        if (Number.isInteger(saved.lives) && saved.lives >= 0 && saved.lives <= 3) this.lives = saved.lives;
         this.visited = new Set((Array.isArray(saved.visited) ? saved.visited : saved.systems.map(system => system?.id))
             .filter(id => Number.isInteger(id) && this.systems[id - 1]));
         for (const record of saved.systems) {
@@ -671,6 +883,14 @@ class Galaxy {
             system.delivered = record.delivered === true;
             if (Number.isInteger(record.aliens) && record.aliens >= 0 && record.aliens <= 40) system.aliens = record.aliens;
             if (Number.isInteger(record.cargo) && record.cargo >= 0 && record.cargo <= 65535) system.cargo = record.cargo;
+            for (const entry of Array.isArray(record.supplies) ? record.supplies : []) {
+                if (!Array.isArray(entry)) continue;
+                const [key,state] = entry;
+                if (Number.isInteger(key) && key >= 0 && key < 256 && state && ["E","D","R"].includes(state.kind)
+                    && Number.isInteger(state.rockets) && state.rockets >= 0 && state.rockets <= 10
+                    && Number.isInteger(state.delay) && state.delay >= 0 && state.delay <= 30*TIMER_HZ)
+                    system.supplyStates.set(key,{kind:state.kind,rockets:state.rockets,delay:state.delay});
+            }
             if (Array.isArray(record.position) && record.position.length === 2 &&
                 record.position.every(_n => Number.isFinite(_n) && Math.abs(_n) < 1e9)) {
                 system.position = record.position.map(value => {
@@ -715,6 +935,7 @@ class Galaxy {
                     if (Number.isInteger(d.charge) && d.charge >= 0 && d.charge <= ship.spec.maxCharge) ship.charge = d.charge;
                 } else continue;
                 Object.assign(ship, { x: d.x, y: d.y, vx: d.vx, vy: d.vy, angle: d.angle });
+                ship.ticksUntilLaunch = 0;
                 ship.driveSector = ShipSector(Math.sin(d.angle), -Math.cos(d.angle));
                 ship.driveAngle = ship.driveSector * 16;
                 if (ship.spec.methods.OnHit === "JetHit") {
@@ -728,7 +949,7 @@ class Galaxy {
     Enter(_id, _flight) {
         const system = this.systems[_id - 1];
         if (!system) throw new RangeError("Unknown system " + _id);
-        if (this.current) this.current.position = [_flight.x, _flight.y];
+        if (this.current && this.current !== this.systems[_id-1]) this.current.position = [_flight.x, _flight.y];
         if (this.current) this.current.enemyShots.length = 0;
         this.current = system;
         if (this.returnHeight && this.lives) {
