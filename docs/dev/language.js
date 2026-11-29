@@ -1,6 +1,8 @@
 "use strict";
 
 const gameLanguage = new BrowserGameLanguage(GAME_DICTIONARIES, RenderGameText, "spacola.language");
+const linkedLanguage = new URLSearchParams(location.search).get("lang");
+if (linkedLanguage) gameLanguage.Select(linkedLanguage);
 function GameText(_source, _values) {
     return gameLanguage.Text(_source, _values);
 }

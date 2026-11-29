@@ -1,6 +1,6 @@
 # Spacola 1991
 
-**[Играть в Spacola в браузере на GitHub Pages](https://mamekudz.github.io/Spacola-Original-1991/)**
+**[Играть в Spacola в браузере на GitHub Pages](https://mamekudz.github.io/Spacola-Original-1991/?lang=ru-RU)**
 
 [English](README.md) · [Deutsch](README.de-DE.md) · [Español](README.es-ES.md) · [Français](README.fr-FR.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Русский](README.ru-RU.md) · [简体中文](README.zh-CN.md)
 

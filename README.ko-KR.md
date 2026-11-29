@@ -1,6 +1,6 @@
 # Spacola 1991
 
-**[GitHub Pages에서 브라우저로 Spacola 플레이하기](https://mamekudz.github.io/Spacola-Original-1991/)**
+**[GitHub Pages에서 브라우저로 Spacola 플레이하기](https://mamekudz.github.io/Spacola-Original-1991/?lang=ko-KR)**
 
 [English](README.md) · [Deutsch](README.de-DE.md) · [Español](README.es-ES.md) · [Français](README.fr-FR.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Русский](README.ru-RU.md) · [简体中文](README.zh-CN.md)
 
