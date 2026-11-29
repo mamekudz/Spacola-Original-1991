@@ -592,12 +592,10 @@
     const title = document.querySelector("#title-screen");
     const highscores = new Highscores();
     const sequence = new TitleSequence(title, effects, () => audio.Play("SWON"), highscores);
-    const musicButton = document.querySelector("#title-music");
     const titleMusic = document.querySelector("#title-track");
     let titleRunning = false;
     let musicAttempt = 0;
     function _RunTitle() {
-        musicButton.hidden = true;
         if (titleRunning || title.hidden) return;
         titleRunning = true;
         sequence.Start();
@@ -610,15 +608,28 @@
             if (musicAttempt === attempt) _RunTitle();
         } catch (error) {
             if (musicAttempt !== attempt || title.hidden || !audio.enabled) return;
-            if (error.name === "NotAllowedError") musicButton.hidden = false;
-            else { console.warn("Title music:", error); _RunTitle(); }
+            if (error.name !== "NotAllowedError") console.warn("Title music:", error);
         }
     }
-    musicButton.addEventListener("click", _StartTitleMusic);
+    function _ResumeTitleAudio() {
+        if (title.hidden || !audio.enabled) return;
+        audio.Unlock();
+        if (titleMusic.paused && !titleMusic.error) _StartTitleMusic();
+    }
+    document.addEventListener("click", event => {
+        if (!event.target.closest("#sound, #title-button")) _ResumeTitleAudio();
+    });
+    document.querySelector("#language").addEventListener("change", _ResumeTitleAudio);
+    document.addEventListener("keydown", event => {
+        if (!event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey &&
+            !["F1", "F5", "Escape"].includes(event.code) && !event.target.closest?.("button, a")) {
+            _ResumeTitleAudio();
+        }
+    });
     title.addEventListener("click", event => {
         event.stopPropagation();
         if (titleMusic.hasAttribute("src") && audio.enabled && titleMusic.paused && !titleMusic.error) {
-            _StartTitleMusic();
+            _ResumeTitleAudio();
             return;
         }
         _OpenMap();
@@ -631,7 +642,6 @@
         if (!flight) document.querySelector(".ship").hidden = _visible;
         ++musicAttempt;
         titleRunning = false;
-        musicButton.hidden = true;
         sequence.Stop();
         if (_visible) {
             sequence.image.hidden = false;
