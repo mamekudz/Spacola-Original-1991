@@ -1,0 +1,11 @@
+# Spacola 1991
+
+**[Jugar a Spacola en el navegador con GitHub Pages](https://mamekudz.github.io/Spacola-Original-1991/)**
+
+[English](README.md) · [Deutsch](README.de-DE.md) · [Español](README.es-ES.md) · [Français](README.fr-FR.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Русский](README.ru-RU.md) · [简体中文](README.zh-CN.md)
+
+Transporta mercancías por 64 sistemas estelares en esta reconstrucción del juego monocromo de Atari ST de 1991.
+
+Pulsa F1 para abrir el mapa. Apunta con el ratón, dispara con el botón izquierdo y acelera con el derecho. En móviles y tabletas, arrastra el dedo para apuntar y usa los botones bajo la cabina.
+
+Para jugar en local, sirve la carpeta `docs/` con un servidor HTTP estático. GitHub Pages usa esa carpeta de la rama `main`. Se incluyen los efectos originales y el sonido del motor. La grabación del tema principal solo está disponible en la versión de prueba privada.

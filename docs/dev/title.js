@@ -1,12 +1,33 @@
 "use strict";
 
 class TitleSequence {
-    constructor(section, atlas) {
+    constructor(section, atlas, switchStone) {
         this.image = section.querySelector("img");
         this.canvas = section.querySelector("canvas");
         this.ctx = this.canvas.getContext("2d");
         this.cockpit = document.querySelector(".cockpit");
         this.atlas = atlas;
+        this.switchStone = switchStone;
+        this.clock = new GameClock();
+        this.stars = new Starfield();
+        this.overlay = document.createElement("canvas");
+        this.overlay.width = this.canvas.width;
+        this.overlay.height = this.canvas.height;
+        this.ink = this.overlay.getContext("2d");
+        // Eight scanlines per mask, original monochrome PRG at $A46A.
+        this.masks = ["ffffffffffffffff", "fffdff77ffddff77", "ffd5ff55ff5dff55",
+            "ff55bb55ef55bb55", "ee55aa55ee55aa55", "aa55aa51aa55aa11",
+            "aa44aa10aa44aa01", "aa00aa00aa002a00", "8800220088002200",
+            "8000000080000000", "0000000000000000"].map(hex => {
+            const tile = document.createElement("canvas");
+            tile.width = tile.height = 8;
+            const pixels = tile.getContext("2d");
+            for (let y = 0; y < 8; y++) {
+                const row = parseInt(hex.slice(2 * y, 2 * y + 2), 16);
+                for (let x = 0; x < 8; x++) if (row & (128 >> x)) pixels.fillRect(x, y, 1, 1);
+            }
+            return this.ink.createPattern(tile, "repeat");
+        });
         this.font = new Map(EFFECT_SHAPES.titleFont.map(glyph => [glyph.id, glyph]));
         // $3726..$3DC4, durations in original wait-loop iterations.
         this.pages = [
@@ -21,6 +42,7 @@ class TitleSequence {
             [150, [[180, () => GameText("development system")], [220, "MEGAMAX MODULA-2"]]]
         ];
         const credits = this.pages.slice();
+        this.credits = credits;
         const controls = [
             () => GameText("F1 or left mouse button"), () => GameText("Start game."), () => GameText("F3 or Esc"), () => GameText("End game"),
             () => GameText("F4 or Space"), () => GameText("Pause game"), "F5", () => GameText("Toggle sound."),
@@ -64,6 +86,24 @@ class TitleSequence {
         ctx.drawImage(this.cockpit, 0, 0);
         ctx.fillStyle = "black";
         ctx.fillRect(8, 8, 504, 384);
+        ctx.save();
+        ctx.translate(8, 8);
+        ctx.fillStyle = "white";
+        this.stars.Draw(ctx, 0, this.travel);
+        ctx.restore();
+        const mask = this.FadeMask();
+        if (this.drawnPage !== page || this.drawnMask !== mask || this.drawnLanguage !== gameLanguage.locale) {
+            this.DrawOverlay(page, mask);
+            this.drawnPage = page;
+            this.drawnMask = mask;
+            this.drawnLanguage = gameLanguage.locale;
+        }
+        ctx.drawImage(this.overlay, 0, 0);
+    }
+
+    DrawOverlay(page, mask) {
+        const ctx = this.ink;
+        ctx.clearRect(0, 0, this.overlay.width, this.overlay.height);
         const draw = (frame, x, y) => ctx.drawImage(this.atlas, frame.x, frame.y, frame.w, frame.h, x, y, frame.w, frame.h);
         if (this.pages[page] === this.pages[4]) {
             const logo = EFFECT_SHAPES.titleLogo[0];
@@ -110,6 +150,29 @@ class TitleSequence {
         }
         const label = lines.map(line => line[1]).filter(line => typeof line === "string").join(" · ");
         this.canvas.setAttribute("aria-label", label || "Spacola");
+        if (mask < 10) {
+            ctx.save();
+            ctx.globalCompositeOperation = "destination-out";
+            ctx.fillStyle = this.masks[mask];
+            ctx.fillRect(8, 8, 504, 384);
+            ctx.restore();
+        }
+    }
+
+    FadeMask() {
+        if (this.age < this.fadeIn) return this.age;
+        const afterHold = this.age - this.fadeIn - this.pages[this.page][0];
+        return afterHold >= 0 && this.fadeOut ? 10 - afterHold : 10;
+    }
+
+    NextPage() {
+        this.page++;
+        if (this.page === this.pages.length) this.page = this.repeatFrom;
+        const credit = this.credits.indexOf(this.pages[this.page]);
+        this.fadeIn = credit === 0 || credit >= 3 ? 11 : 0;
+        this.fadeOut = credit >= 2 && credit < this.credits.length - 1 ? 11 : 0;
+        this.age = 0;
+        if (credit === 1) this.switchStone();
     }
 
     Start() {
@@ -117,20 +180,30 @@ class TitleSequence {
         this.image.hidden = false;
         this.canvas.hidden = true;
         this.page = -1;
-        const advance = () => {
-            if (!this.atlas.naturalWidth || !this.cockpit.naturalWidth) {
-                this.timer = setTimeout(advance, 80);
-                return;
+        this.age = 0;
+        this.travel = 0;
+        this.drawnPage = -1;
+        this.clock.Reset();
+        const advance = now => {
+            const steps = this.clock.Advance(now);
+            if (this.atlas.naturalWidth && this.cockpit.naturalWidth && steps) {
+                for (let i = 0; i < steps; i++) {
+                    this.stars.Step();
+                    this.travel += 2;
+                    this.age++;
+                    const duration = this.page < 0 ? GAME_HZ : this.fadeIn + this.pages[this.page][0] + this.fadeOut;
+                    if (this.age >= duration) this.NextPage();
+                }
+                if (this.page >= 0) {
+                    this.Draw(this.page);
+                    this.canvas.hidden = false;
+                    this.image.hidden = true;
+                }
             }
-            this.page++;
-            if (this.page === this.pages.length) this.page = this.repeatFrom;
-            this.Draw(this.page);
-            this.canvas.hidden = false;
-            this.image.hidden = true;
-            this.timer = setTimeout(advance, this.pages[this.page][0] * 1000 / GAME_HZ);
+            this.request = requestAnimationFrame(advance);
         };
-        this.timer = setTimeout(advance, 1000);
+        this.request = requestAnimationFrame(advance);
     }
 
-    Stop() { clearTimeout(this.timer); }
+    Stop() { cancelAnimationFrame(this.request); }
 }

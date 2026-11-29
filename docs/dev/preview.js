@@ -86,8 +86,7 @@
     let flight = null;
     let paused = false;
     let request = 0;
-    let lastTime = null;
-    let accumulated = 0;
+    const flightClock = new GameClock();
 
     function _PlayerInactive() {
         return Boolean(flight?.returnHeight || playerExplosion);
@@ -223,9 +222,8 @@
 
     function _Tick(_time) {
         const step = 1 / GAME_HZ;
-        if (lastTime !== null) accumulated += Math.min((_time - lastTime) / 1000, 0.1);
-        lastTime = _time;
-        while (accumulated >= step) {
+        const steps = flightClock.Advance(_time);
+        for (let frame = 0; frame < steps; frame++) {
             tick++;
             stars.Step();
             if (endingFrame) {
@@ -234,7 +232,7 @@
                     _ShowTitle(true);
                     return;
                 }
-                accumulated -= step;
+
                 continue;
             }
             const timerStep = Math.floor(tick * TIMER_HZ / GAME_HZ) !== Math.floor((tick - 1) * TIMER_HZ / GAME_HZ);
@@ -364,9 +362,9 @@
                 flight.vx = flight.vy = 0;
                 _SaveGalaxy();
             }
-            accumulated -= step;
+
         }
-        _Draw();
+        if (steps) _Draw();
         request = requestAnimationFrame(_Tick);
     }
 
@@ -394,8 +392,7 @@
         pause.disabled = !galaxy.lives && !_PlayerInactive();
         _ReleaseMouse();
         cancelAnimationFrame(request);
-        lastTime = null;
-        accumulated = 0;
+        flightClock.Reset();
         pause.textContent = GameText(paused ? "Resume (F4)" : "Pause (F4)");
         if (paused) {
             _SaveGalaxy();
@@ -592,7 +589,7 @@
     }
     mapButton.addEventListener("click", _OpenMap);
     const title = document.querySelector("#title-screen");
-    const sequence = new TitleSequence(title, effects);
+    const sequence = new TitleSequence(title, effects, () => audio.Play("SWON"));
     const musicButton = document.querySelector("#title-music");
     const titleMusic = document.querySelector("#title-track");
     let titleRunning = false;
