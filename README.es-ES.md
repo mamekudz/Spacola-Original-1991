@@ -8,4 +8,4 @@ Transporta mercancías por 64 sistemas estelares en esta reconstrucción del jue
 
 Pulsa F1 para abrir el mapa. Apunta con el ratón, dispara con el botón izquierdo y acelera con el derecho. En móviles y tabletas, arrastra el dedo para apuntar y usa los botones bajo la cabina.
 
-Para jugar en local, sirve la carpeta `docs/` con un servidor HTTP estático. GitHub Pages usa esa carpeta de la rama `main`. Se incluyen los efectos originales y el sonido del motor. La grabación del tema principal solo está disponible en la versión de prueba privada.
+Para jugar en local, sirve la carpeta `docs/` con un servidor HTTP estático. GitHub Pages usa esa carpeta de la rama `main`. Se incluyen los efectos originales y el sonido del motor. Si el navegador bloquea la reproducción automática, pulsa la pantalla de título para iniciar la música.

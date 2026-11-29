@@ -1,1 +1,2 @@
-/docs/dev/media/music/
+/docs/dev/media/music/*
+!/docs/dev/media/music/SPACOLA-TITLE.wav

@@ -8,4 +8,4 @@ Transportez des marchandises à travers 64 systèmes stellaires dans cette recon
 
 Appuyez sur F1 pour ouvrir la carte. Visez avec la souris, tirez avec le bouton gauche et accélérez avec le bouton droit. Sur téléphone et tablette, faites glisser le doigt pour viser et utilisez les boutons sous le cockpit.
 
-Pour jouer en local, servez le dossier `docs/` avec un serveur HTTP statique. GitHub Pages utilise ce dossier sur la branche `main`. Les bruitages d’origine et le son du moteur sont inclus. L’enregistrement du thème musical est réservé à la version de test privée.
+Pour jouer en local, servez le dossier `docs/` avec un serveur HTTP statique. GitHub Pages utilise ce dossier sur la branche `main`. Les bruitages d’origine et le son du moteur sont inclus. Si le navigateur bloque la lecture automatique, cliquez sur l’écran titre pour lancer la musique.

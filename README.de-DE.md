@@ -8,4 +8,4 @@ Fliege Frachtaufträge in 64 Sternsystemen. Diese Browserfassung rekonstruiert d
 
 F1 öffnet die Systemkarte. Ziele mit der Maus, feuere mit der linken Taste und gib mit der rechten Schub. Auf Handy und Tablet ziehst du zum Zielen den Finger über das Flugfeld und nutzt die Tasten unter dem Cockpit.
 
-Zum lokalen Spielen genügt ein statischer HTTP-Server mit `docs/` als Stammverzeichnis. GitHub Pages verwendet denselben Ordner auf `main`. Die Originaleffekte und der Triebwerkston sind enthalten. Die Titelaufnahme ist der privaten Testfassung vorbehalten.
+Zum lokalen Spielen genügt ein statischer HTTP-Server mit `docs/` als Stammverzeichnis. GitHub Pages verwendet denselben Ordner auf `main`. Die Originaleffekte und der Triebwerkston sind enthalten. Klicke auf das Titelbild, um die Titelmusik zu starten, falls dein Browser die automatische Wiedergabe blockiert.

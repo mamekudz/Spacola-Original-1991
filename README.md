@@ -8,4 +8,4 @@ Fly cargo missions across 64 star systems in this browser reconstruction of the 
 
 Press F1 to open the system map. Aim with the mouse, fire with the left button and thrust with the right. On phones and tablets, drag to aim and use the buttons beneath the cockpit.
 
-To play locally, serve `docs/` with a static HTTP server. GitHub Pages serves the same folder from `main`. This edition includes the original sound effects and engine sound. The title recording is available in the private test edition only.
+To play locally, serve `docs/` with a static HTTP server. GitHub Pages serves the same folder from `main`. This edition includes the original sound effects and engine sound. Click the title screen to start the title music if your browser blocks autoplay.
