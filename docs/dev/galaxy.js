@@ -1,0 +1,683 @@
+"use strict";
+
+class FleetShip {
+    constructor(_type, _id, _x, _y, _angle, _speed, _settings) {
+        this.spec = _settings || SHIP_TYPES[_type];
+        this.type = _type;
+        this.model = this.spec.sprite;
+        this.id = _id;
+        this.x = _x;
+        this.y = _y;
+        this.angle = _angle;
+        this.speed = _speed;
+        this.side = _angle < Math.PI ? -1 : 1;
+        this.range = this.spec.nearDistance;
+        this.vx = this.vy = 0;
+        this.reload = this.spec.reloadTicks ?? 100;
+        this.firePending = false;
+        this.rotationTick = 0;
+        this.mode = SHIP_METHODS[this.spec.methods.OnStep];
+        this.OnHit = SHIP_METHODS[this.spec.methods.OnHit];
+        this.OnDecide = SHIP_METHODS[this.spec.methods.OnDecide];
+        this.charge = this.spec.initialCharge;
+        this.hasWare = false;
+        this.state = 0;
+        this.shield = true;
+        this.nextDecision = 0;
+        this.damageTime = null;
+    }
+
+    Bearing(_flight) { return Math.atan2(this.y - _flight.y, this.x - _flight.x); }
+
+    SteerOffset(target, dt, sideways) {
+        const dx = this.x - target.x;
+        const dy = this.y - target.y;
+        const scale = this.range / (Math.hypot(dx, dy) || 1);
+        const x = sideways ? -this.side * dy : dx;
+        const y = sideways ? this.side * dx : dy;
+        this.Steer(target.x + x * scale, target.y + y * scale, target.vx, target.vy, dt);
+    }
+
+    FireAt(flight, system, dx, dy, distance) {
+        const speed = (this.spec.shotSpeed ?? ([9, 19, 32, 33].includes(this.spec.type) ? 11 : 7)) * GAME_HZ;
+        const emit = (vx, vy, ox = 0, oy = 0) => system.enemyShots.push({ x: this.x + ox, y: this.y + oy,
+            vx: this.vx + vx, vy: this.vy + vy, type: this.spec.projectile, frame: this.spec.shotFrame,
+            laser: this.spec.fireSound?.startsWith("LASER"), heading: (Math.round(Math.atan2(vx, -vy) * 8 / Math.PI) + 16) % 16,
+            age: 0, life: this.spec.projectile ? Math.max(1.5, this.spec.attackRange / speed) : 1.5 });
+        if (this.spec.firePattern === "rotatingCross") {
+            const phase = Math.floor(this.rotationTick / 6) * Math.PI / 8;
+            for (let i = 0; i < 4; i++) {
+                const angle = phase + i * Math.PI / 2;
+                emit(speed * Math.sin(angle), -speed * Math.cos(angle));
+            }
+            return true;
+        }
+        if (["cross", "wingPair", "turret"].includes(this.spec.firePattern)) {
+            // $17B76 estimates travel time twice using relative velocity.
+            let time = distance / speed;
+            const vx = flight.vx - this.vx;
+            const vy = flight.vy - this.vy;
+            time = Math.hypot(dx + vx * time, dy + vy * time) / speed;
+            const leadX = dx + vx * time;
+            const leadY = dy + vy * time;
+            if (this.spec.firePattern !== "cross") {
+                const length = Math.hypot(leadX, leadY);
+                if (!length) return false;
+                const turn = 2 * Math.PI;
+                const x = Math.abs(leadX);
+                const y = Math.abs(leadY);
+                // $177AC compares the absolute component ratio in a quadrant.
+                let sector = 0;
+                for (const ratio of [13 / 64, 21 / 32, 1.5, 5]) {
+                    if (x > y * ratio) sector++;
+                }
+                const aim = leadY < 0 ? (leadX < 0 ? (16 - sector) % 16 : sector)
+                    : (leadX < 0 ? 8 + sector : 8 - sector);
+                this.gunAngle ??= 0;
+                if ((this.gunAngle >> 4) !== aim) {
+                    // $1795E/$17A30 turn up to twice. Firing waits for the next call.
+                    for (let attempt = 0; attempt < 2 && (this.gunAngle >> 4) !== aim; attempt++) {
+                        const delta = aim * 16 + 8 - this.gunAngle;
+                        const clockwise = delta >= 0 ? delta <= 128 : delta < -128;
+                        this.gunAngle = (this.gunAngle + (clockwise ? 1 : -1) * (this.spec.turnStep ?? 4) + 256) % 256;
+                    }
+                    this.angle = this.gunAngle * turn / 256;
+                    return false;
+                }
+                this.angle = this.gunAngle * turn / 256;
+                if (this.spec.firePattern === "turret") {
+                    emit(speed * leadX / length, speed * leadY / length);
+                    return true;
+                }
+                const ox = this.spec.gunOffset * Math.cos(this.angle);
+                const oy = this.spec.gunOffset * Math.sin(this.angle);
+                emit(speed * leadX / length, speed * leadY / length, -ox, -oy);
+                emit(speed * leadX / length, speed * leadY / length, ox, oy);
+                return true;
+            }
+            const x = Math.abs(leadX);
+            const y = Math.abs(leadY);
+            // Axis bins of the 16-direction routine at $17756.
+            if ((!x && !y) || (x > y * 13 / 64 && x <= y * 5)) return false;
+            emit(0, -speed);
+            emit(speed, 0);
+            emit(0, speed);
+            emit(-speed, 0);
+        } else {
+            if (!distance) return false;
+            emit(dx * speed / distance, dy * speed / distance);
+        }
+        return true;
+    }
+
+    Steer(_x, _y, _vx, _vy, _dt) {
+        const dx = _x - this.x;
+        const dy = _y - this.y;
+        const scale = Math.min(1, this.speed / Math.max(1, Math.hypot(dx, dy)));
+        const follow = Math.hypot(dx, dy) < 200;
+        const desiredX = dx * scale + (follow ? _vx || 0 : 0);
+        const desiredY = dy * scale + (follow ? _vy || 0 : 0);
+        const limit = Math.min(1, this.speed / Math.max(1, Math.hypot(desiredX, desiredY)));
+        let ax = desiredX * limit - this.vx;
+        let ay = desiredY * limit - this.vy;
+        while (Math.max(Math.abs(ax), Math.abs(ay)) > this.spec.acceleration) {
+            ax /= 2;
+            ay /= 2;
+        }
+        this.vx += ax * GAME_HZ * _dt;
+        this.vy += ay * GAME_HZ * _dt;
+    }
+
+    Deflect(_shot) {
+        // $17F86 projects both velocities onto the line between integer positions.
+        // The ST shifts 16.16 velocity left three before reading its high word.
+        const word = value => (value << 16) >> 16;
+        const dx = word(Math.floor(this.x) - Math.floor(_shot.x));
+        const dy = word(Math.floor(this.y) - Math.floor(_shot.y));
+        const divisor = word(dx * dx + dy * dy);
+        if (!divisor) return false;
+        const sx = word(Math.floor(this.vx * 8 / GAME_HZ));
+        const sy = word(Math.floor(this.vy * 8 / GAME_HZ));
+        const px = word(Math.floor(_shot.vx * 8 / GAME_HZ));
+        const py = word(Math.floor(_shot.vy * 8 / GAME_HZ));
+        const shipDot = word(sx * dx + sy * dy);
+        const shotDot = word(px * dx + py * dy);
+        const mass = this.spec.mass;
+        const shotMass = 300;
+        function component(axis, velocity, dot, otherDot, ownMass, otherMass) {
+            const normal = Math.trunc(dot * axis / divisor);
+            const otherNormal = Math.trunc(otherDot * axis / divisor);
+            const exchanged = Math.trunc(((ownMass - otherMass) * normal + 2 * otherMass * otherNormal) / (ownMass + otherMass));
+            return (velocity - normal + exchanged) * GAME_HZ / 8;
+        }
+        this.vx = component(dx, sx, shipDot, shotDot, mass, shotMass);
+        this.vy = component(dy, sy, shipDot, shotDot, mass, shotMass);
+        _shot.vx = component(dx, px, shotDot, shipDot, shotMass, mass);
+        _shot.vy = component(dy, py, shotDot, shipDot, shotMass, mass);
+        return false;
+    }
+
+    StealWare(system) {
+        if (!this.spec.stealsWare || this.hasWare || !system.cargo) return false;
+        system.cargo--;
+        this.hasWare = true;
+        this.state = 5;
+        this.nextDecision = 0;
+        return true;
+    }
+
+    DropCargo(_system) {
+        if (this.hasWare) {
+            _system.pickups.push({ ware: true, points: 0, x: this.x, y: this.y, vx: this.vx, vy: this.vy, delay: 5 / TIMER_HZ });
+            this.hasWare = false;
+        }
+        for (let n = 0; n < this.charge && this.spec.pickupPoints; n++) {
+            _system.pickups.push({ x: this.x, y: this.y, ..._system.ScatterVelocity(this), delay: 5 / TIMER_HZ, points: this.spec.pickupPoints });
+        }
+        this.charge = 0;
+    }
+
+    Step(_flight, _dt, _system, _onFire) {
+        if (this.damageTime !== null && this.spec.methods.OnHit === "DropCharge") {
+            this.angle -= Math.PI / 8 * GAME_HZ * _dt;
+            this.x += this.vx * _dt;
+            this.y += this.vy * _dt;
+            return;
+        }
+        this.nextDecision -= _dt;
+        const lostTarget = this.target instanceof FleetShip ? !_system.liveShips.has(this.target)
+            : this.target !== _flight && this.target !== _system.activeStation && !_system.pickups.includes(this.target);
+        if (this.nextDecision <= 0 || lostTarget) {
+            if (this.hasWare && (this.spec.stealsWare || this.spec.wareDestination)) {
+                this.target = this.spec.wareDestination === "player" ? _flight : _system.activeStation;
+                this.mode = SHIP_METHODS.Follow;
+            } else this.target = this.OnDecide(_flight, _dt, _system);
+            this.nextDecision = this.spec.decisionSeconds || Infinity;
+        }
+        this.mode(this.target, _dt, _system);
+        if (this.hasWare && this.target === _system.activeStation &&
+            Math.hypot(WorldDelta(this.target.x - this.x), WorldDelta(this.target.y - this.y)) < 12) {
+            this.hasWare = false;
+            this.nextDecision = 0;
+        }
+        if (this.spec.collectsAlien || this.spec.wareDestination) {
+            for (let i = _system.pickups.length - 1; i >= 0; i--) {
+                const item = _system.pickups[i];
+                if (item.delay > 0 || Math.hypot(WorldDelta(item.x - this.x), WorldDelta(item.y - this.y)) >= 12) continue;
+                if (item.ware) {
+                    if (this.hasWare || !this.spec.wareDestination) continue;
+                    this.hasWare = true;
+                } else {
+                    if (!this.spec.collectsAlien || this.charge >= this.spec.maxCharge) continue;
+                    this.charge++;
+                }
+                _system.pickups.splice(i, 1);
+                this.nextDecision = 0;
+            }
+        }
+        this.x += this.vx * _dt;
+        this.y += this.vy * _dt;
+        if (this.gunAngle === undefined && (this.vx || this.vy)) this.angle = Math.atan2(this.vx, -this.vy);
+        const dx = WorldDelta(_flight.x - this.x);
+        const dy = WorldDelta(_flight.y - this.y);
+        const distance = Math.hypot(dx, dy);
+        const previousTick = Math.floor(this.rotationTick * TIMER_HZ / GAME_HZ);
+        this.rotationTick += _dt * GAME_HZ;
+        const ticks = Math.floor(this.rotationTick * TIMER_HZ / GAME_HZ) - previousTick;
+        this.reload -= ticks;
+        if (this.spec.canFire && this.reload < 0 && distance >= this.spec.minAttackRange && distance < this.spec.attackRange) this.firePending = true;
+        const shotCount = _system.enemyShots.length;
+        if (this.firePending && this.FireAt(_flight, _system, dx, dy, distance)) {
+            this.firePending = false;
+            this.reload = this.spec.reloadTicks ?? 100;
+            if (this.spec.fireSound) {
+                for (let i = shotCount; i < _system.enemyShots.length; i++) _onFire?.(this.spec.fireSound);
+            }
+        }
+    }
+}
+
+const GAME_HZ = 60;
+const CARGO_PRICES = [250, 500, 750, 1000, 1250, 1500, 1750, 2000]; // BCD table at $152FE.
+const TIMER_HZ = 35; // $B758 passes 35 to the game clock initializer $A1EE.
+const SECTOR_SIZE = 4096;
+
+// Atari MC generator, file offsets $23746..$23A1B (decrypted).
+const MC_KEY = Uint8Array.from("1a3d8521a1602957c1bf9272a671d1132247371187b1f84ce2e5f58cadfa000735ff17ee0ea8019cc1089afbc798a18b95885e054fa741279e8c609bb1af3776c67e16c86e0cbccddace574f259bcbaf81048f84bb39476ead30f6f599c03910c2b8edae918cbeea720fe5707f7ae37fbbbd96907867ce2158cf339c042dfbd6e1aec7a005282af3b1cc1f5d54353bfbdcb1fe28f6315840a56b518f52f62fc89a618f9d18e0e3e97d06a016e2cce7243ae2114c639729cc5a024bcda11a48e623cff0a7dbb48cca7ebbc29a2a3ebaf8ed4edbfbaf9943c30096dc58d19b7a3074fa55bd1ca488971aeda2ebe98d4778cbf6263789366926dc25802f8078b6a7".match(/../g), pair => parseInt(pair, 16));
+
+function McRandom(seed) {
+    const rotate = word => ((word << 1) | ((word & 65535) >>> 15)) & 65535;
+    const words = new Uint16Array(16);
+    for (let i = 0; i < 16; i++) {
+        words[i] = seed;
+        seed = rotate(seed + 15 - i);
+    }
+    return (min, max) => {
+        let value = 0;
+        for (const word of words) value = (value << 1) | ((MC_KEY[(word >>> 4) & 255] >>> (word & 7)) & 1);
+        let add = value;
+        for (let i = 0; i < 16; i++) {
+            words[i] += add + 35;
+            add = rotate(add);
+        }
+        return min + (value & 32767) % (max - min + 1);
+    };
+}
+
+function SectorIndex(index) { return ((index + 8) & 15) - 8; }
+
+function WorldDelta(delta) {
+    const span = SECTOR_SIZE * 16;
+    return delta - span * Math.floor(delta / span + 0.5);
+}
+
+function _Parameters(_token) {
+    return Array.from(_token.matchAll(/\((-?\d*)\)/g), _match => Number(_match[1]));
+}
+
+class StarSystem {
+    constructor(_id, _commands, _random = { state: 1 }) {
+        this.random = _random;
+        this.liveShips = new Set();
+        this.aliens = 0;
+        this.id = _id;
+        this.groups = [];
+        this.sectors = new Map();
+        this.start = [0, 0];
+        this.destroyed = new Set();
+        this.pickups = [];
+        this.cargo = 1;
+        this.delivered = false;
+        this.stations = new Map();
+        this.enemyShots = [];
+        this.fragments = new Map();
+        this.shipSettings = {};
+        for (const [name, spec] of Object.entries(SHIP_TYPES)) {
+            this.shipSettings[name] = { ...spec, canFire: spec.weaponSwitch === "on" || (spec.weaponSwitch === "level" && spec.type === 29) };
+        }
+        let area = null;
+        let single = [];
+        let mixed = [];
+        for (const token of _commands) {
+            const args = _Parameters(token);
+            const armed = token[0] === "H" && this.shipSettings[token.slice(1)];
+            if (armed) {
+                // $DCE8 decodes the type, $20764 replaces its shared parameter record.
+                for (const spec of Object.values(this.shipSettings)) {
+                    if (spec.type !== armed.type) continue;
+                    spec.canFire = spec.weaponSwitch === "on" || spec.weaponSwitch === "level";
+                    spec.reloadTicks = 100;
+                    spec.turnStep = 8;
+                    spec.minAttackRange = 30;
+                    spec.attackRange = [24, 34, 9].includes(spec.type) ? 240 : 140;
+                    spec.shotSpeed = [32, 33, 9, 19].includes(spec.type) ? 13 : 8;
+                    spec.acceleration = 3;
+                }
+            } else if (/^DF(?:\(|$)/.test(token)) {
+                area = args.length ? [args[0], args[1], args[2] ?? args[0], args[3] ?? args[1]] : null;
+            } else if (/^DI\w+$/.test(token)) single = [token.slice(2)];
+            else if (token.startsWith("DCS") && this.shipSettings[single[0]]) {
+                const spec = this.shipSettings[single[0]];
+                const values = Array.from(token.matchAll(/\(([^)]*)\)/g), match => match[1]);
+                const arg = (i, min, max, fallback) => {
+                    const raw = values[i];
+                    const value = Number(raw);
+                    return raw && Number.isInteger(value) && value >= min && value <= max ? value : fallback;
+                };
+                if (spec.weaponSwitch === "level") spec.canFire = token.charCodeAt(3) === 249;
+                spec.reloadTicks = arg(0, 0, 160, 100);
+                spec.shotSpeed = arg(1, 1, 14, 7);
+                spec.attackRange = arg(2, 50, 240, 149);
+                spec.minAttackRange = arg(3, 0, 50, 20);
+            } else if (token.startsWith("DCI") && this.shipSettings[single[0]]) {
+                const turn = args[5];
+                this.shipSettings[single[0]].turnStep = turn >= 4 && turn <= 16 ? turn : 8;
+            } else if (token.startsWith("DGSM|")) mixed = token.split("|").slice(1).filter(Boolean);
+            else if (/^F[FOR]S[FM](?:\(|$)/.test(token)) {
+                const types = token[3] === "M" ? mixed : single;
+                if (types.length) this.groups.push({ area, types: [...types] });
+            } else if (/^SP(?:\(|$)/.test(token)) this.start = [args[0] ?? 0, args[1] ?? 0];
+        }
+    }
+
+    RandomWord() {
+        const value = this.random.state;
+        this.random.state = ((value << 1) | (((value >>> 30) ^ (value >>> 2)) & 1)) >>> 0;
+        return this.random.state & 65535;
+    }
+
+    ScatterVelocity(parent) {
+        // $17D36, $5F84 and sine table $623C, with truncation towards zero.
+        const fraction = this.RandomWord();
+        const magnitude = (this.RandomWord() & 1) * 65536 + fraction;
+        const direction = this.RandomWord() & 255;
+        function component(index) {
+            const sine = Math.trunc(65536 * Math.sin((index & 255) * Math.PI / 128));
+            return Math.trunc(magnitude * sine / 65536) * GAME_HZ / 65536;
+        }
+        return { vx: parent.vx + component(direction), vy: parent.vy - component(direction + 64) };
+    }
+
+    DiskTarget(ship) {
+        let closest = 30000;
+        let target = null;
+        for (const other of this.liveShips) {
+            const type = other.spec.type;
+            // $2119A initializes bits 2..35, then clears 26, 27 and 28.
+            if (type < 2 || type > 35 || (type >= 26 && type <= 28)) continue;
+            const dx = WorldDelta(Math.floor(other.x) - Math.floor(ship.x));
+            const dy = WorldDelta(Math.floor(other.y) - Math.floor(ship.y));
+            const distance = dx * dx + dy * dy;
+            if (distance > 0 && distance < closest) {
+                closest = distance;
+                target = other;
+            }
+        }
+        return target;
+    }
+
+    Split(parent) {
+        const key = parent.id.split("/")[0];
+        const ships = this.sectors.get(key);
+        for (let i = 0; i < 3; i++) {
+            const child = new FleetShip("KM_FRAGMENT", parent.id + "/" + i, parent.x, parent.y, 0, 0);
+            Object.assign(child, this.ScatterVelocity(parent));
+            child.angle = Math.atan2(child.vx - parent.vx, parent.vy - child.vy);
+            this.liveShips.add(child);
+            this.fragments.set(child.id, child);
+            ships.push(child);
+        }
+    }
+
+    Sector(_x, _y) {
+        const key = _x + "," + _y;
+        if (this.sectors.has(key)) return this.sectors.get(key);
+        // Sector membership uses DF ranges. Encounter sizes and placement are provisional.
+        let seed = (Math.imul(this.id, 2654435761) ^ Math.imul(_x, 73856093) ^ Math.imul(_y, 19349663)) >>> 0;
+        function _Random() {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            return seed / 4294967296;
+        }
+        const ships = [];
+        let ordinal = 0;
+        for (const { area, types } of this.groups) {
+            if (area && (_x < area[0] || _x > area[2] || _y < area[1] || _y > area[3])) continue;
+            const phase = _Random() * Math.PI * 2;
+            for (const type of types) {
+                if (!SHIP_TYPES[type]) continue;
+                const angle = phase + _Random() * Math.PI * 2;
+                const radius = 70 + _Random() * 135;
+                ships.push(new FleetShip(type, key + "/" + ordinal++, (_x + 0.5) * SECTOR_SIZE + Math.sin(angle) * radius,
+                    (_y + 0.5) * SECTOR_SIZE + Math.cos(angle) * radius, angle, 16 + _Random() * 18, this.shipSettings[type]));
+            }
+        }
+        const remaining = ships.filter(_ship => !this.destroyed.has(_ship.id));
+        for (const ship of this.fragments.values()) {
+            if (ship.id.split("/")[0] === key) remaining.push(ship);
+        }
+        this.sectors.set(key, remaining);
+        for (const ship of remaining) this.liveShips.add(ship);
+        return remaining;
+    }
+
+    Station(x, y) {
+        x = SectorIndex(x);
+        y = SectorIndex(y);
+        const sector = ((x & 15) << 4) | (y & 15);
+        if (!this.stations.has(sector)) {
+            // $21BE8 allocates 256 stations with independent offsets of -1000..1000.
+            const random = McRandom((this.stationSeed || 0) + sector);
+            this.stations.set(sector, { sector, x: (x + 0.5) * SECTOR_SIZE + random(-1000, 1000),
+                y: (y + 0.5) * SECTOR_SIZE + random(-1000, 1000) });
+        }
+        return this.stations.get(sector);
+    }
+
+    Dock(flight, oldX, oldY) {
+        if (this.delivered || !this.cargo) return null;
+        const dx = flight.x - oldX;
+        const dy = flight.y - oldY;
+        const length = dx * dx + dy * dy;
+        let first = Infinity;
+        let dock = null;
+        for (const station of this.nearStations) {
+            const x = WorldDelta(station.x - oldX);
+            const y = WorldDelta(station.y - oldY);
+            const t = length ? Math.max(0, Math.min(1, (x * dx + y * dy) / length)) : 0;
+            if (t < first && Math.hypot(x - t * dx, y - t * dy) <= 21) {
+                first = t;
+                dock = station;
+            }
+        }
+        if (!dock) return null;
+        this.cargo = 0;
+        this.delivered = dock === this.destination;
+        return this.delivered ? "WINS" : "FALSEPUT";
+    }
+
+    AdvanceContact(item, flight, oldX, oldY, dt, radius) {
+        const x = WorldDelta(item.x - oldX);
+        const y = WorldDelta(item.y - oldY);
+        item.x = oldX + x + item.vx * dt;
+        item.y = oldY + y + item.vy * dt;
+        const dx = item.vx * dt - (flight.x - oldX);
+        const dy = item.vy * dt - (flight.y - oldY);
+        const length = dx * dx + dy * dy;
+        const t = length ? Math.max(0, Math.min(1, -(x * dx + y * dy) / length)) : 0;
+        return Math.hypot(x + t * dx, y + t * dy) <= radius;
+    }
+
+    AdvanceEnemyShot(shot, flight, oldX, oldY, dt) {
+        shot.age += dt;
+        shot.life -= dt;
+        return this.AdvanceContact(shot, flight, oldX, oldY, dt, 8);
+    }
+
+    EjectCargo(flight, shot) {
+        if (!this.cargo) return false;
+        this.cargo--;
+        this.pickups.push({ ware: true, points: 0, x: flight.x, y: flight.y,
+            vx: shot.vx, vy: shot.vy, delay: 5 / TIMER_HZ });
+        return true;
+    }
+
+    Step(_flight, _dt, _onHit, _onImpact, _onFire) {
+        const sx = Math.floor(_flight.x / SECTOR_SIZE);
+        const sy = Math.floor(_flight.y / SECTOR_SIZE);
+        this.visible = [];
+        this.nearStations = [];
+        this.coordinates = [SectorIndex(sx), SectorIndex(sy)];
+        this.activeStation = this.Station(sx, sy);
+        for (let y = sy - 1; y <= sy + 1; y++) {
+            for (let x = sx - 1; x <= sx + 1; x++) {
+                this.Sector(SectorIndex(x), SectorIndex(y));
+                this.nearStations.push(this.Station(x, y));
+            }
+        }
+        for (const pickup of this.pickups) {
+            pickup.x = _flight.x + WorldDelta(pickup.x - _flight.x);
+            pickup.y = _flight.y + WorldDelta(pickup.y - _flight.y);
+        }
+        // A moving ship retains its identity independently of its birth sector.
+        for (const ships of this.sectors.values()) {
+            for (let i = ships.length - 1; i >= 0; i--) {
+                const ship = ships[i];
+                ship.x = _flight.x + WorldDelta(ship.x - _flight.x);
+                ship.y = _flight.y + WorldDelta(ship.y - _flight.y);
+                if (ship.damageTime !== null) ship.damageTime = Math.max(0, ship.damageTime - _dt);
+                const expired = ship.damageTime === 0;
+                const dispersed = ship.spec.disperseDistance &&
+                    Math.hypot(ship.x - _flight.x, ship.y - _flight.y) >= ship.spec.disperseDistance;
+                let destroyed = expired || dispersed;
+                if (!destroyed) {
+                    if (Math.abs(ship.x - _flight.x) > SECTOR_SIZE + 256 ||
+                        Math.abs(ship.y - _flight.y) > SECTOR_SIZE + 256) continue;
+                    ship.Step(_flight, _dt, this, _onFire);
+                    const hit = _flight.shots.findIndex(shot => Math.hypot(shot.x - ship.x, shot.y - ship.y) <= 9);
+                    if (hit >= 0) {
+                        const [shot] = _flight.shots.splice(hit, 1);
+                        destroyed = ship.OnHit(this, shot);
+                        if (!destroyed && ship.spec.hitSound) _onImpact?.(ship, shot);
+                    }
+                }
+                if (destroyed) {
+                    ships.splice(i, 1);
+                    this.liveShips.delete(ship);
+                    if (!this.fragments.delete(ship.id)) this.destroyed.add(ship.id);
+                    ship.DropCargo(this);
+                    const awardPoints = !dispersed && (!expired || ship.spec.methods.OnHit === "JetHit");
+                    _onHit?.(ship, ship.vx, ship.vy, awardPoints);
+                } else this.visible.push(ship);
+            }
+        }
+    }
+}
+
+class Galaxy {
+    constructor() {
+        this.returnHeight = 0;
+        this.score = 0;
+        this.lives = 3;
+        this.visited = new Set();
+        this.number = 23 + Math.floor(Math.random() * 154);
+        this.suffix = Math.floor(Math.random() * 3);
+
+        this.random = { state: (Math.random() * 0x100000000) >>> 0 || 1 };
+        this.systems = SYSTEM_COMMANDS.map((_commands, _index) => new StarSystem(_index + 1, _commands, this.random));
+    }
+
+    get code() {
+        return String(this.number).padStart(3, "0") + "ABC"[this.suffix];
+    }
+
+    AddScore(points) {
+        this.score = Math.min(9999999, this.score + points);
+    }
+
+    Dock(flight, oldX, oldY) {
+        const system = this.current;
+        const quantity = system.cargo;
+        const result = system.Dock(flight, oldX, oldY);
+        if (result === "WINS") this.AddScore(quantity * CARGO_PRICES[(system.id - 1) >> 3]);
+        return result;
+    }
+
+    MapCells() {
+        const cells = this.systems.map(system => system.id);
+        const seed = this.number * 3 + this.suffix;
+        const random = McRandom(seed + 0x1963);
+        for (let i = 0; i < 400; i++) {
+            const a = random(0, 63);
+            let b;
+            do { b = random(0, 63); } while (a === b);
+            [cells[a], cells[b]] = [cells[b], cells[a]];
+        }
+        return cells;
+    }
+
+    CanEnter(_id) {
+        if (!this.visited.size) return _id === 1;
+        const delivered = this.systems.filter(system => system.delivered).length;
+        return this.visited.has(_id) || ((_id - 1) >> 3) <= (delivered >> 3);
+    }
+
+    Save(_flight) {
+        if (_flight && this.current) {
+            this.current.position = [_flight.x, _flight.y];
+            this.returnHeight = _flight.returnHeight;
+        }
+        const systems = this.systems.filter(_system => _system.position || _system.destroyed.size)
+            .map(_system => ({ id: _system.id, delivered: _system.delivered, cargo: _system.cargo, aliens: _system.aliens, position: _system.position, destroyed: [..._system.destroyed], pickups: _system.pickups,
+                damagedShips: [..._system.sectors.values()].flat().filter(ship => ship.damageTime !== null || !ship.shield || ship.hasWare || ship.charge !== ship.spec.initialCharge)
+                    .map(({ id, x, y, vx, vy, angle, shield, charge, damageTime, hasWare }) => ({ id, x, y, vx, vy, angle, shield, charge, damageTime, hasWare })),
+                fragments: [..._system.fragments.values()].map(({ id, x, y, vx, vy }) => ({ id, x, y, vx, vy })) }));
+        return { version: 2, systems, returnHeight: this.returnHeight, randomState: this.random.state, number: this.number, suffix: this.suffix, score: this.score, lives: this.lives, visited: [...this.visited] };
+    }
+
+    Restore(saved) {
+        if (![1, 2].includes(saved?.version) || !Array.isArray(saved.systems)) return;
+        const height = saved.returnHeight;
+        this.returnHeight = Number.isInteger(height) && height > 192 && height <= 600 && height % 3 === 0 ? height : 0;
+        if (Number.isInteger(saved.randomState) && saved.randomState > 0 && saved.randomState <= 0xffffffff) this.random.state = saved.randomState;
+        if (Number.isInteger(saved.number) && saved.number >= 23 && saved.number <= 176) this.number = saved.number;
+        if ([0, 1, 2].includes(saved.suffix)) this.suffix = saved.suffix;
+        if (Number.isSafeInteger(saved.score) && saved.score >= 0) this.score = saved.score;
+        if (Number.isInteger(saved.lives) && saved.lives >= 0 && saved.lives <= 3) this.lives = saved.lives;
+        this.visited = new Set((Array.isArray(saved.visited) ? saved.visited : saved.systems.map(system => system?.id))
+            .filter(id => Number.isInteger(id) && this.systems[id - 1]));
+        for (const record of saved.systems) {
+            const system = this.systems[record?.id - 1];
+            if (!system || !Number.isInteger(record.id)) continue;
+            system.delivered = record.delivered === true;
+            if (Number.isInteger(record.aliens) && record.aliens >= 0 && record.aliens <= 40) system.aliens = record.aliens;
+            if (Number.isInteger(record.cargo) && record.cargo >= 0 && record.cargo <= 65535) system.cargo = record.cargo;
+            if (Array.isArray(record.position) && record.position.length === 2 &&
+                record.position.every(_n => Number.isFinite(_n) && Math.abs(_n) < 1e9)) {
+                system.position = record.position.map(value => {
+                    if (saved.version === 2) return value;
+                    const sector = Math.floor(value / 768 + 0.5);
+                    return (sector + 0.5) * SECTOR_SIZE + value - sector * 768;
+                });
+            }
+            for (const f of Array.isArray(record.fragments) ? record.fragments : []) {
+                if (!f || !/^-?\d+,-?\d+\/\d+\/[0-2]$/.test(f.id) || ![f.x, f.y, f.vx, f.vy].every(Number.isFinite)) continue;
+                const ship = new FleetShip("KM_FRAGMENT", f.id, f.x, f.y, Math.atan2(f.vx, -f.vy), 0);
+                ship.vx = f.vx;
+                ship.vy = f.vy;
+                system.fragments.set(f.id, ship);
+            }
+            if (Array.isArray(record.pickups)) system.pickups = record.pickups.filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y) &&
+                ((p.ware === true && p.points === 0 && Number.isFinite(p.delay) && p.delay >= 0) ||
+                    (Number.isSafeInteger(p.points) && p.points > 0)) && Number.isFinite(p.vx) && Number.isFinite(p.vy));
+            if (Array.isArray(record.destroyed)) {
+                system.destroyed = new Set(record.destroyed.filter(_id => typeof _id === "string" && /^-?\d+,-?\d+\/\d+$/.test(_id)));
+            }
+            for (const d of Array.isArray(record.damagedShips) ? record.damagedShips : []) {
+                if (!d || typeof d.id !== "string" || !/^-?\d+,-?\d+\/\d+$/.test(d.id) ||
+                    ![d.x, d.y, d.vx, d.vy, d.angle].every(Number.isFinite)) continue;
+                const [sx, sy] = d.id.split("/")[0].split(",").map(Number);
+                if (sx !== SectorIndex(sx) || sy !== SectorIndex(sy)) continue;
+                const ship = system.Sector(sx, sy).find(candidate => candidate.id === d.id);
+                if (!ship) continue;
+                if (ship.spec.stealsWare || ship.spec.wareDestination) ship.hasWare = d.hasWare === true;
+                if (ship.spec.methods.OnHit === "Shield" && d.shield === false) {
+                    ship.shield = false;
+                    if (Number.isInteger(d.charge) && d.charge >= 0 && d.charge <= ship.spec.maxCharge) ship.charge = d.charge;
+                } else if (["JetHit", "DropCharge"].includes(ship.spec.methods.OnHit) &&
+                    Number.isFinite(d.damageTime) && d.damageTime > 0 && d.damageTime <= 2) {
+                    ship.damageTime = d.damageTime;
+                    ship.charge = 0;
+                } else if (ship.hasWare || (Number.isInteger(d.charge) && d.charge !== ship.spec.initialCharge && d.charge <= ship.spec.maxCharge && d.charge >= 0)) {
+                    if (Number.isInteger(d.charge) && d.charge >= 0 && d.charge <= ship.spec.maxCharge) ship.charge = d.charge;
+                } else continue;
+                Object.assign(ship, { x: d.x, y: d.y, vx: d.vx, vy: d.vy, angle: d.angle });
+                if (ship.spec.methods.OnHit === "JetHit") {
+                    ship.mode = SHIP_METHODS.Follow;
+                    ship.state = 1;
+                }
+            }
+        }
+    }
+
+    Enter(_id, _flight) {
+        const system = this.systems[_id - 1];
+        if (!system) throw new RangeError("Unknown system " + _id);
+        if (this.current) this.current.position = [_flight.x, _flight.y];
+        if (this.current) this.current.enemyShots.length = 0;
+        this.current = system;
+        if (this.returnHeight && this.lives) {
+            _flight.returnHeight = this.returnHeight;
+            _flight.shieldTicks = 0;
+        }
+        const seed = (this.number * 3 + this.suffix) * 64 + this.MapCells()[_id - 1] - 1;
+        system.stationSeed = seed;
+        const random = McRandom(seed);
+        system.destination = system.Station(random(1, 14), random(1, 14));
+        this.visited.add(_id);
+        const position = system.position || system.start.map(_coordinate => (_coordinate + 0.5) * SECTOR_SIZE);
+        [_flight.x, _flight.y] = position;
+        _flight.vx = _flight.vy = 0;
+        _flight.shots.length = 0;
+        system.Step(_flight, 0);
+    }
+}

@@ -1,0 +1,695 @@
+"use strict";
+
+(function StartPreview() {
+    if (document.documentElement.hasAttribute("data-preview-session") && /^https?:$/.test(location.protocol)) {
+        const session = new EventSource("/preview-session");
+        window.addEventListener("pagehide", () => session.close(), { once: true });
+        window.addEventListener("pageshow", _event => {
+            if (_event.persisted) location.reload();
+        });
+    }
+    const player = document.querySelector("#player");
+    const galaxy = new Galaxy();
+    const fleet = new Image();
+    let systemId = 1;
+    const panel = document.querySelector(".panel");
+    const instruments = new Cockpit(panel);
+    const mapButton = document.querySelector("#map");
+    const mapCanvas = document.querySelector(".map");
+    const radar = document.querySelector(".radar");
+    const radarContext = radar.getContext("2d");
+    const SAVE_KEY = "spacola.flight-galaxy.v1";
+    try {
+        const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
+        if (saved) {
+            galaxy.Restore(saved.galaxy);
+            if (galaxy.systems[saved.system - 1]) systemId = Number(saved.system);
+        }
+    } catch (_error) { console.warn("Could not load local flight data.", _error); }
+
+    function _SaveGalaxy() {
+        try {
+            localStorage.setItem(SAVE_KEY, JSON.stringify({ system: systemId, galaxy: galaxy.Save(flight) }));
+        } catch (_error) { console.warn("Could not store local flight data.", _error); }
+    }
+    window.addEventListener("pagehide", _SaveGalaxy);
+    function _DrawShape(_ctx, _view, _x, _y, _image = fleet) {
+        if (!_image.naturalWidth) return;
+        _ctx.drawImage(_image, _view.x, _view.y, _view.w, _view.h,
+            Math.round(_x) + _view.ox, Math.round(_y) + _view.oy, _view.w, _view.h);
+    }
+
+    fleet.src = "dev/generated/fleet.png";
+    const screen = document.querySelector(".screen");
+    const canvas = document.querySelector(".flight");
+    const context = canvas.getContext("2d");
+    const controls = { aim: null, x: 0, y: -20, thrust: false, fire: false };
+    const touchBar = document.querySelector("#touch-controls");
+    const actionTouches = new Map();
+    let aimTouch = null;
+    let touchMode = window.matchMedia("(pointer: coarse)").matches;
+    const stars = new Starfield();
+    let tick = 0;
+    let endingFrame = 0;
+    let speedBand = 0;
+    let panelEvent = 0;
+    let panelEventStart = 0;
+    const panelFrames = [0, 0, 37, 28, 26, 27, 35, 36, 30, 32, 33, 31, 29, 25, 34];
+    function _PanelMessage(event) {
+        if (event >= panelEvent || tick - panelEventStart >= 105) {
+            panelEvent = event;
+            panelEventStart = tick;
+        }
+    }
+    const audio = new FlightAudio();
+    const effects = new Image();
+    effects.src = "dev/generated/effects.png";
+    const bursts = [];
+    let playerExplosion = null;
+    let aimPoint = null;
+    let lockAttempt = 0;
+    let requestingLock = false;
+    const mouseStatus = document.querySelector("#mouse-status");
+    const radio = document.querySelector("#radio");
+    let radioMessage = "";
+    function _ShowRadio(_message) {
+        radioMessage = _message;
+        radio.textContent = GameText(_message);
+        radio.hidden = !_message;
+    }
+    let pendingFire = false;
+    let engineVoice = false;
+    const start = document.querySelector("#start");
+    const pause = document.querySelector("#pause");
+    const end = document.querySelector("#end");
+    const sound = document.querySelector("#sound");
+    let flight = null;
+    let paused = false;
+    let request = 0;
+    let lastTime = null;
+    let accumulated = 0;
+
+    function _PlayerInactive() {
+        return Boolean(flight?.returnHeight || playerExplosion);
+    }
+
+    function _Wrap(_value, _limit) {
+        return ((_value % _limit) + _limit) % _limit;
+    }
+
+    function _DrawSprite(_image, _frame, _x, _y) {
+        if (_image.naturalWidth) {
+            context.drawImage(_image, _frame * 32, 0, 32, 32, Math.round(_x) - 16, Math.round(_y) - 16, 32, 32);
+        }
+    }
+
+    function _RadarContact(dx, dy, kind) {
+        const distance = Math.hypot(dx, dy);
+        if (kind !== "destination" && distance > SECTOR_SIZE) return;
+        const scale = 52 / Math.max(SECTOR_SIZE, distance);
+        const x = 56 + Math.round(dx * scale);
+        const y = 56 + Math.round(dy * scale);
+        const ctx = radarContext;
+        ctx.fillStyle = "black";
+        if (kind === "ship") {
+            ctx.fillRect(x - 2, y - 2, 4, 4);
+            ctx.fillStyle = "white";
+            ctx.fillRect(x - 1, y - 1, 2, 2);
+        } else if (kind === "station") {
+            ctx.fillRect(x - 3, y - 3, 7, 7);
+            ctx.strokeStyle = "white";
+            ctx.strokeRect(x - 1.5, y - 1.5, 3, 3);
+        } else {
+            ctx.beginPath();
+            ctx.moveTo(x, y - 4);
+            ctx.lineTo(x + 4, y);
+            ctx.lineTo(x, y + 4);
+            ctx.lineTo(x - 4, y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = "white";
+            ctx.stroke();
+        }
+    }
+
+    function _Draw() {
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+        context.fillStyle = "black";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = "white";
+        stars.Draw(context, flight.x, flight.y, endingFrame);
+        radarContext.clearRect(0, 0, radar.width, radar.height);
+        radarContext.fillStyle = "white";
+        if (endingFrame) {
+            _DrawShape(context, EFFECT_SHAPES.lastShip[0], cx, cy, effects);
+            return;
+        }
+        const system = galaxy.current;
+        for (const station of system.nearStations) {
+            const dx = WorldDelta(station.x - flight.x);
+            const dy = WorldDelta(station.y - flight.y);
+            _RadarContact(dx, dy, "station");
+            _DrawShape(context, EFFECT_SHAPES.station[0], cx + dx, cy + dy, effects);
+            const lamp = [1, 2, 3, 4, 4, 3, 2][Math.floor(tick / 8) % 7];
+            _DrawShape(context, EFFECT_SHAPES.station[lamp], cx + dx, cy + dy, effects);
+        }
+        for (const ship of system.visible) {
+            const dx = ship.x - flight.x;
+            const dy = ship.y - flight.y;
+            for (const layer of ship.spec.layers) {
+                if (layer.requiresShield && !ship.shield) continue;
+                const damaged = ship.damageTime !== null && layer.damagedIds;
+                const ids = damaged || layer.ids;
+                const age = damaged ? Math.round((2 - ship.damageTime) * GAME_HZ) : tick;
+                const phase = Math.floor(age / 4) % ids.length;
+                const direction = layer.directions ? Math.round(_Wrap(ship.angle / (2 * Math.PI), 1) * layer.directions) % layer.directions : 0;
+                const id = ids[phase] + direction;
+                const [ox, oy] = layer.offsets[phase % layer.offsets.length];
+                const x = cx + dx + ox * Math.cos(ship.angle) - oy * Math.sin(ship.angle);
+                const y = cy + dy + ox * Math.sin(ship.angle) + oy * Math.cos(ship.angle);
+                if (layer.sprite === "SP_STD") _DrawShape(context, EFFECT_SHAPES.thruster[id - 33], x, y, effects);
+                else {
+                    const view = FLEET_SHAPES[layer.sprite].find(frame => frame.id === id);
+                    if (view) _DrawShape(context, view, x, y);
+                }
+            }
+            _RadarContact(dx, dy, "ship");
+        }
+        if (!system.delivered) _RadarContact(WorldDelta(system.destination.x - flight.x),
+            WorldDelta(system.destination.y - flight.y), "destination");
+        const [sx, sy] = galaxy.current.coordinates;
+        const sectorCode = ((sx & 15) * 16 + (sy & 15)).toString(16).padStart(2, "0");
+        const age = tick - panelEventStart;
+        const blink = age < 105 && (age >= 40 || age % 10 < 5);
+        instruments.Draw(effects, galaxy, map.cells.indexOf(systemId), sectorCode, blink ? panelFrames[panelEvent] : 0);
+        for (const pickup of galaxy.current.pickups) {
+            const frame = pickup.ware ? EFFECT_SHAPES["looseWare" + ((system.id - 1) >> 3)][0]
+                : EFFECT_SHAPES.pickup[Math.floor(tick / 8) % 16];
+            _DrawShape(context, frame,
+                cx + pickup.x - flight.x, cy + pickup.y - flight.y, effects);
+        }
+        for (const shot of galaxy.current.enemyShots) {
+            if (shot.type === 60) {
+                const frames = [4, 4, 4, 3, 2, 1, 3, 2, 1, 3, 2, 1];
+                const id = frames[Math.floor(shot.age * 20) % frames.length];
+                _DrawShape(context, FLEET_SHAPES.HURR.find(frame => frame.id === id), cx + shot.x - flight.x, cy + shot.y - flight.y);
+            } else if (shot.laser) {
+                _DrawShape(context, FLEET_SHAPES.LASR.find(frame => frame.id === shot.heading + 1), cx + shot.x - flight.x, cy + shot.y - flight.y);
+            } else {
+                _DrawShape(context, shot.frame === 179 || shot.frame === 180 ? EFFECT_SHAPES.invaderVariants[shot.frame - 179] : shot.type === 59 ? EFFECT_SHAPES.invaderShot[0] : EFFECT_SHAPES.shot[0],
+                    cx + shot.x - flight.x, cy + shot.y - flight.y, effects);
+            }
+        }
+        if (!_PlayerInactive() && controls.thrust) DrawThrusters((x, y, shape, atlas) => _DrawShape(context, shape, x, y, atlas),
+            effects, flight.heading, tick, cx, cy);
+        for (const shot of flight.shots) {
+            _DrawShape(context, EFFECT_SHAPES.shot[0], cx + shot.x - flight.x, cy + shot.y - flight.y, effects);
+        }
+        if (!_PlayerInactive() && galaxy.lives > 0) _DrawSprite(player, Math.round(flight.heading) % 32, cx, cy);
+        if (flight.returnHeight) {
+            const phase = Math.floor(((600 - flight.returnHeight) / 3) % 24 / 8);
+            _DrawShape(context, EFFECT_SHAPES.playerReturn[2 - phase], cx, cy, effects);
+            _DrawShape(context, EFFECT_SHAPES.playerReturn[3], cx, cy + 4, effects);
+            _DrawShape(context, EFFECT_SHAPES.playerReturn[4], cx, flight.returnHeight, effects);
+        } else if (flight.shieldTicks && !_PlayerInactive()) {
+            _DrawShape(context, EFFECT_SHAPES.playerShield[tick % 2], cx, cy, effects);
+        }
+        for (const burst of bursts) {
+            _DrawShape(context, burst.frames[Math.floor(burst.age * 18)], cx + burst.x - flight.x, cy + burst.y - flight.y, effects);
+        }
+        if (aimPoint && !_PlayerInactive() && galaxy.lives > 0) _DrawShape(context, EFFECT_SHAPES.aim[0], aimPoint.x, aimPoint.y, effects);
+    }
+
+    function _Tick(_time) {
+        const step = 1 / GAME_HZ;
+        if (lastTime !== null) accumulated += Math.min((_time - lastTime) / 1000, 0.1);
+        lastTime = _time;
+        while (accumulated >= step) {
+            tick++;
+            stars.Step();
+            if (endingFrame) {
+                if (++endingFrame >= 128) {
+                    _SetFlight(false);
+                    _ShowTitle(true);
+                    return;
+                }
+                accumulated -= step;
+                continue;
+            }
+            const timerStep = Math.floor(tick * TIMER_HZ / GAME_HZ) !== Math.floor((tick - 1) * TIMER_HZ / GAME_HZ);
+            if (timerStep && flight.shieldTicks > 0) {
+                flight.shieldTicks--;
+                if (flight.shieldTicks === 70) _PanelMessage(12);
+                if (!flight.shieldTicks) audio.Play("SHIELDAW");
+            }
+            if (_PlayerInactive()) flight.AdvanceShots(step);
+            const oldX = flight.x;
+            const oldY = flight.y;
+            if (!_PlayerInactive() && flight.Step({ ...controls, fire: pendingFire }, step)) audio.Play("SHOT");
+            // $1627A compares the squared integer displacement per game update.
+            const speedSquared = Math.floor(flight.vx * step) ** 2 + Math.floor(flight.vy * step) ** 2;
+            const band = speedSquared >= 40000 ? 2 : Number(speedSquared >= 2500);
+            if (band !== speedBand) {
+                speedBand = band;
+                if (band) _PanelMessage(band + 5);
+            }
+            if (controls.thrust && !engineVoice) {
+                audio.Engine(true);
+                engineVoice = true;
+            } else if (!controls.thrust && engineVoice) {
+                audio.Engine(false);
+                engineVoice = false;
+            }
+            pendingFire = false;
+            for (let i = bursts.length - 1; i >= 0; i--) {
+                bursts[i].age += step;
+                bursts[i].x += bursts[i].vx * step;
+                bursts[i].y += bursts[i].vy * step;
+                if (bursts[i].age * 18 >= bursts[i].frames.length) bursts.splice(i, 1);
+            }
+            galaxy.current.Step(flight, step, (_ship, vx, vy, awardPoints) => {
+                if (awardPoints) galaxy.AddScore(_ship.spec.killPoints);
+                const variant = _ship.spec.deathBurst || (Math.random() < 0.5 ? 3 : 4);
+                bursts.push({ x: _ship.x, y: _ship.y, vx, vy, age: 0, frames: EFFECT_SHAPES["burst" + variant] });
+                if (_ship.spec.sound) audio.Play(_ship.spec.sound);
+            }, (ship, shot) => {
+                audio.Play(ship.spec.hitSound);
+                if (ship.spec.hitBurst) bursts.push({ x: shot.x, y: shot.y, vx: shot.vx, vy: shot.vy,
+                    age: 0, frames: EFFECT_SHAPES["burst" + ship.spec.hitBurst] });
+            }, name => audio.Play(name));
+            const system = galaxy.current;
+            const dock = _PlayerInactive() ? null : galaxy.Dock(flight, oldX, oldY);
+            if (dock === "WINS") {
+                flight.vx = flight.vy = 0;
+                audio.Play("WINS");
+                _ShowRadio("Delivery complete.");
+                _Draw();
+                _OpenMap();
+                return;
+            }
+            if (dock === "FALSEPUT") {
+                audio.Play(dock);
+                _ShowRadio("Wrong station.");
+                _PanelMessage(9);
+                _SaveGalaxy();
+            }
+            system.pickups = system.pickups.filter(pickup => {
+                const contact = system.AdvanceContact(pickup, flight, oldX, oldY, step, 14);
+                if (pickup.delay > 0) { pickup.delay = Math.max(0, pickup.delay - step); return true; }
+                if (_PlayerInactive() || !contact) return true;
+                if (pickup.ware) {
+                    if (system.cargo < 7) system.cargo++;
+                    audio.Play("GETWARE");
+                } else {
+                    if (system.aliens >= 40) return true;
+                    system.aliens++;
+                    audio.Play("GETALIEN");
+                    galaxy.AddScore(pickup.points);
+                    if (system.aliens === 40) _PanelMessage(13);
+                }
+                return false;
+            });
+            let hit = false;
+            for (const ship of system.visible) {
+                if (_PlayerInactive() || Math.hypot(ship.x - flight.x, ship.y - flight.y) > 12) continue;
+                if (ship.hasWare && ship.spec.wareDestination === "player") {
+                    ship.hasWare = false;
+                    ship.nextDecision = 0;
+                    system.cargo++;
+                    audio.Play("LAUGHT");
+                }
+                if (ship.spec.playerContact === "removeShield") {
+                    if (flight.shieldTicks) audio.Play("SHIELDAW");
+                    flight.shieldTicks = 0;
+                } else if (!flight.shieldTicks) {
+                    if (ship.StealWare(system)) audio.Play("OHOH");
+                    if (!ship.spec.playerContact) hit = true;
+                }
+            }
+            system.enemyShots = system.enemyShots.filter(shot => {
+                if (!system.AdvanceEnemyShot(shot, flight, oldX, oldY, step) || _PlayerInactive()) return shot.life > 0;
+                if (shot.type === 60) {
+                    bursts.push({ x: shot.x, y: shot.y, vx: shot.vx, vy: shot.vy, age: 0, frames: EFFECT_SHAPES.hurricaneImpact });
+                    if (!_PlayerInactive() && !flight.shieldTicks && system.EjectCargo(flight, shot)) audio.Play("LAUGHT");
+                    return false;
+                }
+                hit = true;
+                return false;
+            });
+            if (flight.AdvanceReturn() || (playerExplosion && !galaxy.lives && !bursts.includes(playerExplosion))) {
+                playerExplosion = null;
+                if (galaxy.lives === 0) {
+                    endingFrame = 1;
+                    audio.Play("FINITO");
+                    mapButton.hidden = pause.hidden = end.hidden = true;
+                    document.querySelector("#instructions").hidden = true;
+                    if (document.pointerLockElement === canvas) document.exitPointerLock();
+                } else {
+                    system.aliens = 0;
+                    if (!system.delivered) system.cargo = 1;
+                    // $15E40..$15E70 selects event 5 once in four, otherwise event 3.
+                    _PanelMessage(Math.random() < 0.25 ? 5 : 3);
+                    _SaveGalaxy();
+                }
+            } else if (hit && !flight.shieldTicks && !_PlayerInactive()) {
+                galaxy.lives--;
+                if (galaxy.lives) flight.BeginReturn();
+                const variant = [1, 5, 6, 7][galaxy.current.RandomWord() & 3];
+                playerExplosion = { x: flight.x, y: flight.y, vx: flight.vx, vy: flight.vy, age: 0, frames: EFFECT_SHAPES["burst" + variant] };
+                bursts.push(playerExplosion);
+                _ReleaseMouse();
+                audio.Play("EXPL2");
+                if (galaxy.lives) audio.Play("SURF");
+                flight.vx = flight.vy = 0;
+                _SaveGalaxy();
+            }
+            accumulated -= step;
+        }
+        _Draw();
+        request = requestAnimationFrame(_Tick);
+    }
+
+    function _CaptureMouse() {
+        if (touchMode || !flight || paused || endingFrame || !mapCanvas.hidden || requestingLock || document.pointerLockElement === canvas) return;
+        const attempt = ++lockAttempt;
+        requestingLock = true;
+        function failed() {
+            if (attempt !== lockAttempt) return;
+            requestingLock = false;
+            mouseStatus.hidden = false;
+        }
+        try {
+            if (!canvas.requestPointerLock) return failed();
+            canvas.requestPointerLock()?.catch(failed);
+        } catch { failed(); }
+    }
+
+    function _SetPaused(_paused) {
+        paused = _paused;
+        _ShowTouchControls();
+        ++lockAttempt;
+        requestingLock = false;
+        mouseStatus.hidden = true;
+        pause.disabled = !galaxy.lives && !_PlayerInactive();
+        _ReleaseMouse();
+        cancelAnimationFrame(request);
+        lastTime = null;
+        accumulated = 0;
+        pause.textContent = GameText(paused ? "Resume (F4)" : "Pause (F4)");
+        if (paused) {
+            _SaveGalaxy();
+            if (document.pointerLockElement === canvas) document.exitPointerLock();
+        } else {
+            request = requestAnimationFrame(_Tick);
+            _CaptureMouse();
+        }
+    }
+
+    function _SetFlight(_active) {
+        _ShowRadio("");
+        if (flight && galaxy.current) {
+            _SaveGalaxy();
+            galaxy.current.position = [flight.x, flight.y];
+            galaxy.current = null;
+        }
+        mapCanvas.hidden = true;
+        _ShowTitle(false);
+        bursts.length = 0;
+        playerExplosion = null;
+        endingFrame = speedBand = panelEvent = 0;
+        flight = _active ? new Flight() : null;
+        titleButton.hidden = _active;
+        if (_active) audio.Unlock();
+        if (_active) galaxy.Enter(systemId, flight);
+        radar.hidden = panel.hidden = mapButton.hidden = !_active;
+        start.hidden = _active;
+        document.querySelector(".ship").hidden = _active;
+        for (const element of [canvas, pause, end, document.querySelector("#instructions")]) {
+            element.hidden = !_active;
+        }
+        _SetPaused(!_active);
+        if (_active) {
+            aimPoint = { x: 252, y: 172 };
+            controls.x = 0;
+            controls.y = -20;
+            controls.aim = 0;
+            _Draw();
+        }
+        else {
+            audio.Stop();
+        }
+    }
+
+    function _ToggleSound() {
+        audio.enabled = !audio.enabled;
+        if (audio.enabled && title.hidden) audio.Unlock();
+        else if (audio.enabled) _StartTitleMusic();
+        else {
+            audio.Stop();
+            titleMusic.pause();
+            if (!title.hidden) _RunTitle();
+            engineVoice = false;
+        }
+        sound.setAttribute("aria-pressed", String(audio.enabled));
+    }
+
+    function _ReleaseMouse() {
+        aimTouch = null;
+        actionTouches.clear();
+        for (const button of touchBar.children) button.classList.remove("active");
+        pendingFire = false;
+        audio.Engine(false);
+        engineVoice = false;
+        controls.fire = false;
+        controls.thrust = false;
+    }
+
+    function _MoveAim(dx, dy) {
+        const bounds = canvas.getBoundingClientRect();
+        aimPoint.x = Math.max(0, Math.min(canvas.width, aimPoint.x + dx * canvas.width / bounds.width));
+        aimPoint.y = Math.max(0, Math.min(canvas.height, aimPoint.y + dy * canvas.height / bounds.height));
+        const x = Math.round(aimPoint.x) - canvas.width / 2;
+        const y = Math.round(aimPoint.y) - canvas.height / 2;
+        controls.x = x;
+        controls.y = y;
+        controls.aim = MouseHeading(x, y);
+    }
+
+    function _ReadMouse(_event) {
+        if (touchMode || !flight || paused || _PlayerInactive() || endingFrame || document.pointerLockElement !== canvas) return;
+        if (_event.type === "mousemove") _MoveAim(_event.movementX, _event.movementY);
+        if ((_event.buttons & 1) && !controls.fire) pendingFire = true;
+        controls.fire = Boolean(_event.buttons & 1);
+        controls.thrust = Boolean(_event.buttons & 2);
+    }
+
+    function _ShowTouchControls() {
+        document.documentElement.classList.toggle("touch-flight", touchMode);
+        touchBar.hidden = !touchMode || !flight || paused;
+        if (touchMode) mouseStatus.hidden = true;
+    }
+
+    document.addEventListener("pointerdown", event => {
+        const touch = event.pointerType === "touch";
+        if (touch === touchMode) return;
+        _ReleaseMouse();
+        touchMode = touch;
+        if (touch && document.pointerLockElement === canvas) document.exitPointerLock();
+        _ShowTouchControls();
+    }, true);
+
+    function _TouchActive(event) {
+        return event.pointerType === "touch" && flight && !paused && !_PlayerInactive() && !endingFrame;
+    }
+    canvas.addEventListener("pointerdown", event => {
+        if (!_TouchActive(event) || aimTouch) return;
+        event.preventDefault();
+        canvas.setPointerCapture(event.pointerId);
+        aimTouch = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    });
+    canvas.addEventListener("pointermove", event => {
+        if (aimTouch?.id !== event.pointerId) return;
+        _MoveAim(event.clientX - aimTouch.x, event.clientY - aimTouch.y);
+        aimTouch.x = event.clientX;
+        aimTouch.y = event.clientY;
+    });
+
+    function _SetTouchAction(id, button) {
+        const previous = actionTouches.get(id)?.dataset.action;
+        if (button) actionTouches.set(id, button);
+        else actionTouches.delete(id);
+        const buttons = new Set(actionTouches.values());
+        for (const item of touchBar.children) item.classList.toggle("active", buttons.has(item));
+        const actions = new Set(Array.from(buttons, item => item.dataset.action));
+        controls.fire = actions.has("fire") || actions.has("both");
+        controls.thrust = actions.has("thrust") || actions.has("both");
+        const action = button?.dataset.action;
+        if ((action === "fire" || action === "both") && previous !== "fire" && previous !== "both") pendingFire = true;
+    }
+    touchBar.addEventListener("pointerdown", event => {
+        if (!_TouchActive(event) || !event.target.dataset.action) return;
+        event.preventDefault();
+        event.target.setPointerCapture(event.pointerId);
+        _SetTouchAction(event.pointerId, event.target);
+    });
+    touchBar.addEventListener("pointermove", event => {
+        if (!actionTouches.has(event.pointerId)) return;
+        const button = document.elementFromPoint(event.clientX, event.clientY);
+        if (button?.parentElement === touchBar && button !== actionTouches.get(event.pointerId))
+            _SetTouchAction(event.pointerId, button);
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+        document.addEventListener(type, event => {
+            if (aimTouch?.id === event.pointerId) aimTouch = null;
+            if (actionTouches.has(event.pointerId)) _SetTouchAction(event.pointerId, null);
+        });
+    }
+    document.addEventListener("visibilitychange", () => { if (document.hidden) _ReleaseMouse(); });
+
+    for (const type of ["mousemove", "mousedown", "mouseup"]) {
+        document.addEventListener(type, _ReadMouse);
+    }
+    document.addEventListener("pointerlockchange", () => {
+        ++lockAttempt;
+        requestingLock = false;
+        const captured = document.pointerLockElement === canvas;
+        if (captured && (!flight || paused || endingFrame || !mapCanvas.hidden)) document.exitPointerLock();
+        if (!captured && !touchMode) _ReleaseMouse();
+        mouseStatus.hidden = touchMode || captured || !flight || paused || Boolean(endingFrame);
+    });
+    document.addEventListener("pointerlockerror", () => {
+        requestingLock = false;
+        mouseStatus.hidden = touchMode || !flight || paused || Boolean(endingFrame) || document.pointerLockElement === canvas;
+    });
+    canvas.addEventListener("contextmenu", _event => _event.preventDefault());
+    const map = new GalaxyMap(mapCanvas, galaxy, effects, id => {
+        _ShowRadio("");
+        systemId = id;
+        mapCanvas.hidden = true;
+        bursts.length = 0;
+        if (!flight) _SetFlight(true);
+        else {
+            galaxy.Enter(id, flight);
+            _Draw();
+            _SetPaused(false);
+        }
+        _SaveGalaxy();
+    });
+    function _OpenMap() {
+        if (_PlayerInactive() || endingFrame) return;
+        if (galaxy.lives <= 0) {
+            if (flight) _SetFlight(false);
+            Object.assign(galaxy, new Galaxy());
+            map.cells = galaxy.MapCells();
+            systemId = 1;
+        }
+        _ShowTitle(false);
+        if (flight) _SetPaused(true);
+        start.hidden = titleButton.hidden = true;
+        document.querySelector(".ship").hidden = true;
+        map.Open(systemId);
+    }
+    mapButton.addEventListener("click", _OpenMap);
+    const title = document.querySelector("#title-screen");
+    const sequence = new TitleSequence(title, effects);
+    const musicButton = document.querySelector("#title-music");
+    const titleMusic = document.querySelector("#title-track");
+    let titleRunning = false;
+    let musicAttempt = 0;
+    function _RunTitle() {
+        musicButton.hidden = true;
+        if (titleRunning || title.hidden) return;
+        titleRunning = true;
+        sequence.Start();
+    }
+    async function _StartTitleMusic() {
+        if (!titleMusic.hasAttribute("src")) return _RunTitle();
+        const attempt = ++musicAttempt;
+        try {
+            await titleMusic.play();
+            if (musicAttempt === attempt) _RunTitle();
+        } catch (error) {
+            if (musicAttempt !== attempt || title.hidden || !audio.enabled) return;
+            if (error.name === "NotAllowedError") musicButton.hidden = false;
+            else { console.warn("Title music:", error); _RunTitle(); }
+        }
+    }
+    musicButton.addEventListener("click", _StartTitleMusic);
+    title.addEventListener("click", event => {
+        event.stopPropagation();
+        if (titleMusic.hasAttribute("src") && audio.enabled && titleMusic.paused && !titleMusic.error) {
+            _StartTitleMusic();
+            return;
+        }
+        _OpenMap();
+    });
+    const titleButton = document.querySelector("#title-button");
+    function _ShowTitle(_visible) {
+        title.hidden = !_visible;
+        if (!flight) document.querySelector(".ship").hidden = _visible;
+        ++musicAttempt;
+        titleRunning = false;
+        musicButton.hidden = true;
+        sequence.Stop();
+        if (_visible) {
+            sequence.image.hidden = false;
+            sequence.canvas.hidden = true;
+            _RunTitle();
+            if (audio.enabled) _StartTitleMusic();
+        } else {
+            titleMusic.pause();
+            titleMusic.currentTime = 0;
+        }
+        document.querySelector("#show-cockpit").hidden = !_visible;
+        titleButton.hidden = _visible || Boolean(flight);
+    }
+    titleButton.addEventListener("click", () => _ShowTitle(true));
+    pause.textContent = GameText("Pause (F4)");
+    gameLanguage.addEventListener("change", () => {
+        _ShowRadio(radioMessage);
+        pause.textContent = GameText(paused ? "Resume (F4)" : "Pause (F4)");
+        if (!mapCanvas.hidden) map.Draw();
+        if (titleRunning && !sequence.canvas.hidden) sequence.Draw(sequence.page);
+        if (flight) _Draw();
+    });
+    _ShowTitle(true);
+    document.querySelector("#show-cockpit").addEventListener("click", _event => {
+        _event.stopPropagation();
+        _ShowTitle(false);
+    });
+    start.addEventListener("click", _OpenMap);
+    screen.addEventListener("click", () => { if (!flight) _OpenMap(); else _CaptureMouse(); });
+    pause.addEventListener("click", () => { if (!pause.disabled && mapCanvas.hidden) _SetPaused(!paused); });
+    end.addEventListener("click", () => _SetFlight(false));
+    sound.addEventListener("click", _ToggleSound);
+    window.addEventListener("blur", () => { if (flight) _ReleaseMouse(); });
+
+    document.addEventListener("keydown", _event => {
+        if (_event.target.id === "language" && !/^F[1-5]$/.test(_event.code)) return;
+        if (_event.altKey || _event.metaKey) return;
+        const code = _event.code;
+        if (endingFrame && code !== "F5") return;
+        if (code === "F1" && !flight) {
+            _OpenMap();
+        } else if (code === "KeyM" && flight) {
+            _OpenMap();
+        } else if (code === "Escape" && !mapCanvas.hidden) {
+            mapCanvas.hidden = true;
+            if (!flight) {
+                start.hidden = false;
+                _ShowTitle(true);
+            }
+        } else if (code === "F5") {
+            if (!_event.repeat) _ToggleSound();
+        } else if (flight && ["Space", "F4"].includes(code)) {
+            if (!_event.repeat && !pause.disabled && mapCanvas.hidden) _SetPaused(!paused);
+        } else if (flight && code === "Escape" && !paused) {
+            _ReleaseMouse();
+            if (document.pointerLockElement === canvas) document.exitPointerLock();
+        } else if (flight && code === "F3") {
+            _SetFlight(false);
+        } else return;
+        _event.preventDefault();
+    });
+})();
