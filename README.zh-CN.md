@@ -2,6 +2,8 @@
 
 **[在 GitHub Pages 上用浏览器玩 Spacola](https://mamekudz.github.io/Spacola-Original-1991/?lang=zh-CN)**
 
+此浏览器版仍在开发中。部分功能尚未实现，有些游戏机制与 1991 年的 Atari ST 原版仍有差异。
+
 [English](README.md) · [Deutsch](README.de-DE.md) · [Español](README.es-ES.md) · [Français](README.fr-FR.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Русский](README.ru-RU.md) · [简体中文](README.zh-CN.md)
 
 驾驶飞船穿梭于 64 个恒星系之间，执行货运任务。这是 1991 年 Atari ST 黑白游戏的浏览器重制版。

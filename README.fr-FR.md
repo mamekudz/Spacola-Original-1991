@@ -2,6 +2,8 @@
 
 **[Jouer à Spacola dans le navigateur sur GitHub Pages](https://mamekudz.github.io/Spacola-Original-1991/?lang=fr-FR)**
 
+Cette version pour navigateur est encore en développement. Certaines fonctionnalités manquent et certaines mécaniques de jeu diffèrent encore de celles de la version originale de 1991 sur Atari ST.
+
 [English](README.md) · [Deutsch](README.de-DE.md) · [Español](README.es-ES.md) · [Français](README.fr-FR.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Русский](README.ru-RU.md) · [简体中文](README.zh-CN.md)
 
 Transportez des marchandises à travers 64 systèmes stellaires dans cette reconstitution du jeu monochrome de 1991 sur Atari ST.

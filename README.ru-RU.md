@@ -2,6 +2,8 @@
 
 **[Играть в Spacola в браузере на GitHub Pages](https://mamekudz.github.io/Spacola-Original-1991/?lang=ru-RU)**
 
+Браузерная версия ещё в разработке. Некоторые функции пока отсутствуют, а отдельные игровые механики работают иначе, чем в оригинале 1991 года для Atari ST.
+
 [English](README.md) · [Deutsch](README.de-DE.md) · [Español](README.es-ES.md) · [Français](README.fr-FR.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Русский](README.ru-RU.md) · [简体中文](README.zh-CN.md)
 
 Перевозите грузы между 64 звёздными системами в браузерной реконструкции монохромной игры 1991 года для Atari ST.

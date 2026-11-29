@@ -2,6 +2,8 @@
 
 **[GitHub Pages에서 브라우저로 Spacola 플레이하기](https://mamekudz.github.io/Spacola-Original-1991/?lang=ko-KR)**
 
+이 브라우저 버전은 아직 개발 중입니다. 일부 기능은 구현되지 않았으며, 게임 동작도 1991년 Atari ST 원작과 다른 부분이 있습니다.
+
 [English](README.md) · [Deutsch](README.de-DE.md) · [Español](README.es-ES.md) · [Français](README.fr-FR.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Русский](README.ru-RU.md) · [简体中文](README.zh-CN.md)
 
 1991년 Atari ST용 흑백 게임을 브라우저로 재현했습니다. 64개 항성계를 오가며 화물을 운송하세요.

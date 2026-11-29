@@ -43,6 +43,7 @@ class FleetShip {
         this.ticksUntilLaunch = 0;
         this.side = _angle < Math.PI ? -1 : 1;
         this.range = this.spec.nearDistance;
+        if (this.spec.methods.OnStep === "Flank" || this.spec.methods.OnStep === "WanderingFlank") this.range = 70;
         this.vx = this.vy = 0;
         this.reload = this.spec.reloadTicks ?? 100;
         this.firePending = false;
@@ -205,6 +206,13 @@ class FleetShip {
         return Boolean(destroy);
     }
 
+    OverlapsPlayer(flight) {
+        // $14502 compares the integer high words on each axis, including the boundary.
+        const limit = 5 + (this.spec.contactExtent ?? 8);
+        return Math.abs(WorldDelta(Math.floor(this.x) - Math.floor(flight.x))) <= limit &&
+            Math.abs(WorldDelta(Math.floor(this.y) - Math.floor(flight.y))) <= limit;
+    }
+
     Deflect(_shot, otherMass = 300) {
         // $17F86 projects both velocities onto the line between integer positions.
         // The ST shifts 16.16 velocity left three before reading its high word.
@@ -275,7 +283,7 @@ class FleetShip {
             this.nextDecision = this.spec.decisionSeconds || Infinity;
         }
         if (_system.canteenTicks > 0) this.Steer(this.x + WorldDelta(this.x-_flight.x), this.y + WorldDelta(this.y-_flight.y), 0, 0, _dt);
-        else this.mode(this.target, _dt, _system);
+        else this.mode(this.target, _dt, _system, _flight);
         if (this.hasWare && this.target === _system.activeStation &&
             Math.hypot(WorldDelta(this.target.x - this.x), WorldDelta(this.target.y - this.y)) < 12) {
             this.hasWare = false;

@@ -2,6 +2,8 @@
 
 **[GitHub Pages で Spacola をプレイ](https://mamekudz.github.io/Spacola-Original-1991/?lang=ja-JP)**
 
+このブラウザー版は現在も開発中です。一部の機能は未実装で、ゲームの挙動にも1991年のAtari ST版と異なる点があります。
+
 [English](README.md) · [Deutsch](README.de-DE.md) · [Español](README.es-ES.md) · [Français](README.fr-FR.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Русский](README.ru-RU.md) · [简体中文](README.zh-CN.md)
 
 1991年に Atari ST で発売されたモノクロゲームをブラウザーで再現。64の星系を巡り、貨物を届けよう。

@@ -19,6 +19,8 @@
 
 **[Play Spacola in your browser on GitHub Pages](https://mamekudz.github.io/Spacola-Original-1991/?lang=en-US)**
 
+This browser reconstruction is still in development. Some features are missing, and parts of the game still behave differently from the 1991 Atari ST original.
+
 Fly cargo missions across 64 star systems in this browser reconstruction of the monochrome 1991 Atari ST game.
 
 Press F1 to open the system map. Aim with the mouse, fire with the left button and thrust with the right. On phones and tablets, drag to aim and use the buttons beneath the cockpit.
@@ -36,6 +38,8 @@ On a 60 Hz display, enable **Smooth 30 fps** to hold every game frame for exactl
 ## Deutsch
 
 **[Spacola auf GitHub Pages im Browser spielen](https://mamekudz.github.io/Spacola-Original-1991/?lang=de-DE)**
+
+Diese Browserfassung ist noch in Entwicklung. Einige Funktionen fehlen, und manche Spielabläufe weichen noch vom Atari-ST-Original von 1991 ab.
 
 Fliege Frachtaufträge in 64 Sternsystemen. Diese Browserfassung rekonstruiert das monochrome Atari-ST-Spiel von 1991.
 
@@ -55,6 +59,8 @@ Bei 60 Hz kannst du **Gleichmäßige 30 fps** einschalten. Jedes Spielbild bleib
 
 **[Jugar a Spacola en el navegador con GitHub Pages](https://mamekudz.github.io/Spacola-Original-1991/?lang=es-ES)**
 
+Esta versión para navegador sigue en desarrollo. Faltan algunas funciones y algunas mecánicas aún difieren de las del original de 1991 para Atari ST.
+
 Transporta mercancías por 64 sistemas estelares en esta reconstrucción del juego monocromo de Atari ST de 1991.
 
 Pulsa F1 para abrir el mapa. Apunta con el ratón, dispara con el botón izquierdo y acelera con el derecho. En móviles y tabletas, arrastra el dedo para apuntar y usa los botones bajo la cabina.
@@ -72,6 +78,8 @@ En una pantalla de 60 Hz, activa **30 fps estables** para mostrar cada fotograma
 ## Français
 
 **[Jouer à Spacola dans le navigateur sur GitHub Pages](https://mamekudz.github.io/Spacola-Original-1991/?lang=fr-FR)**
+
+Cette version pour navigateur est encore en développement. Certaines fonctionnalités manquent et certaines mécaniques de jeu diffèrent encore de celles de la version originale de 1991 sur Atari ST.
 
 Transportez des marchandises à travers 64 systèmes stellaires dans cette reconstitution du jeu monochrome de 1991 sur Atari ST.
 
@@ -91,6 +99,8 @@ Sur un écran à 60 Hz, activez **30 images/s régulières** pour afficher chaqu
 
 **[GitHub Pages で Spacola をプレイ](https://mamekudz.github.io/Spacola-Original-1991/?lang=ja-JP)**
 
+このブラウザー版は現在も開発中です。一部の機能は未実装で、ゲームの挙動にも1991年のAtari ST版と異なる点があります。
+
 1991年に Atari ST で発売されたモノクロゲームをブラウザーで再現。64の星系を巡り、貨物を届けよう。
 
 F1 で星系マップを開きます。マウスで照準を合わせ、左ボタンで射撃、右ボタンで加速します。スマートフォンやタブレットでは、画面をドラッグして照準を動かし、コックピットの下のボタンを使います。
@@ -108,6 +118,8 @@ F1 で星系マップを開きます。マウスで照準を合わせ、左ボ�
 ## 한국어
 
 **[GitHub Pages에서 브라우저로 Spacola 플레이하기](https://mamekudz.github.io/Spacola-Original-1991/?lang=ko-KR)**
+
+이 브라우저 버전은 아직 개발 중입니다. 일부 기능은 구현되지 않았으며, 게임 동작도 1991년 Atari ST 원작과 다른 부분이 있습니다.
 
 1991년 Atari ST용 흑백 게임을 브라우저로 재현했습니다. 64개 항성계를 오가며 화물을 운송하세요.
 
@@ -127,6 +139,8 @@ F1을 누르면 항성계 지도가 열립니다. 마우스로 조준하고 왼�
 
 **[Играть в Spacola в браузере на GitHub Pages](https://mamekudz.github.io/Spacola-Original-1991/?lang=ru-RU)**
 
+Браузерная версия ещё в разработке. Некоторые функции пока отсутствуют, а отдельные игровые механики работают иначе, чем в оригинале 1991 года для Atari ST.
+
 Перевозите грузы между 64 звёздными системами в браузерной реконструкции монохромной игры 1991 года для Atari ST.
 
 Нажмите F1, чтобы открыть карту систем. Цельтесь мышью, стреляйте левой кнопкой и включайте тягу правой. На телефоне или планшете перемещайте прицел пальцем и пользуйтесь кнопками под кабиной.
@@ -144,6 +158,8 @@ F1을 누르면 항성계 지도가 열립니다. 마우스로 조준하고 왼�
 ## 简体中文
 
 **[在 GitHub Pages 上用浏览器玩 Spacola](https://mamekudz.github.io/Spacola-Original-1991/?lang=zh-CN)**
+
+此浏览器版仍在开发中。部分功能尚未实现，有些游戏机制与 1991 年的 Atari ST 原版仍有差异。
 
 驾驶飞船穿梭于 64 个恒星系之间，执行货运任务。这是 1991 年 Atari ST 黑白游戏的浏览器重制版。
 

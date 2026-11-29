@@ -371,7 +371,7 @@
                 audio.Play("ROCKEXPL");
             }
             for (const ship of system.visible) {
-                if (ship.removed || _PlayerInactive() || !contact(ship,12)) continue;
+                if (ship.removed || _PlayerInactive() || !ship.OverlapsPlayer(flight)) continue;
                 if (ship.ContactWithPlayer(flight,system)) {
                     bursts.push({x:ship.x,y:ship.y,vx:ship.vx,vy:ship.vy,age:0,frames:EFFECT_SHAPES["burst"+(ship.spec.deathBurst||3)]});
                     if (ship.spec.sound) audio.Play(ship.spec.sound);
