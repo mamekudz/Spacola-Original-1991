@@ -1,7 +1,7 @@
 "use strict";
 
 class TitleSequence {
-    constructor(section, atlas, switchStone) {
+    constructor(section, atlas, switchStone, highscores) {
         this.image = section.querySelector("img");
         this.canvas = section.querySelector("canvas");
         this.ctx = this.canvas.getContext("2d");
@@ -67,7 +67,15 @@ class TitleSequence {
         list(() => GameText("BONUS LIST <n/>", { n: "I" }), EFFECT_SHAPES.titleBonus, 0, [10, 20, 5, 50, 1000, 500], 40);
         list(() => GameText("BONUS LIST <n/>", { n: "II" }), EFFECT_SHAPES.titleBonus, 6, [250, 500, 1000, 100000, 400], 40);
         tables.push([100, [[200, () => GameText("New credit for every $10000.")]]]);
-        tables.push([100, [[50, () => GameText("H I G H S C O R E S")], ...TITLE_HIGH_SCORES.map((text, i) => [90 + i * 30, text])]]);
+        const scorePage = [100, []];
+        const refreshScores = () => {
+            scorePage[1] = [[50, () => GameText("H I G H S C O R E S")],
+                ...highscores.rows.map(({ points, name }, i) => [90 + i * 30, "$" + points + " " + name])];
+            this.drawnPage = -1;
+        };
+        refreshScores();
+        highscores.addEventListener("change", refreshScores);
+        tables.push(scorePage);
         tables.push([1000, controls]);
         this.pages.push(...tables, ...tables, ...tables, ...credits);
     }

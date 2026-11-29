@@ -14,13 +14,16 @@ function GameText(_source, _values) {
         option.lang = locale;
         picker.add(option);
     }
-    const texts = Array.from(document.querySelectorAll("nav button:not(#pause), #touch-controls button, #instructions, #mouse-status, label[for=language]"),
+    const texts = Array.from(document.querySelectorAll("nav button:not(#pause), #touch-controls button, #highscore-form label, #highscore-form button, #instructions, #mouse-status, label[for=language]"),
         element => [element, element.textContent]);
     const attributes = ["aria-label", "alt"].flatMap(attribute =>
         Array.from(document.querySelectorAll("[" + attribute + "]"), element =>
             [element, attribute, element.getAttribute(attribute)]));
     function Refresh() {
         document.documentElement.lang = picker.value = gameLanguage.locale;
+        const atlas = document.querySelector("#atlas-book");
+        atlas.href = "books/Spacola-" + gameLanguage.locale + ".pdf";
+        atlas.textContent = GameText("Star Atlas (PDF)");
         for (const [element, source] of texts) element.textContent = GameText(source);
         for (const [element, attribute, source] of attributes) element.setAttribute(attribute, GameText(source));
     }

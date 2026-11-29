@@ -24,6 +24,7 @@
         nav { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: center; padding: 1rem; }
         .language { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; color: #ccc; }
         .language select { font: inherit; color-scheme: dark; }
+        #atlas-book { color: #ddd; }
         button { font: inherit; min-width: 3rem; padding: .4rem; }
         #touch-controls { display: flex; justify-content: center; gap: .35rem; padding: .35rem; }
         #touch-controls button { min-height: 48px; flex: 1; touch-action: none; user-select: none; }
@@ -48,6 +49,7 @@
     <script src="dev/generated/effects.js" defer></script>
     <script src="dev/generated/audio/engine.js" defer></script>
     <script src="dev/flight-audio.js" defer></script>
+    <script src="dev/highscores.js" defer></script>
     <script src="dev/title.js" defer></script>
     <script src="dev/preview.js" defer></script>
 </head>
@@ -81,7 +83,14 @@
             <button id="end" hidden>End flight (F3)</button>
             <button id="sound" aria-pressed="true">Sound (F5)</button>
             <span class="language"><label for="language">Language</label><select id="language"></select></span>
+            <a id="atlas-book" href="books/Spacola-en-US.pdf" target="_blank" rel="noopener">Star Atlas (PDF)</a>
         </nav>
+        <form id="highscore-form" class="controls" hidden>
+            <label for="highscore-name">Highscore name</label>
+            <input id="highscore-name" name="player" required maxlength="23" autocomplete="off">
+            <button type="submit">Save highscore</button>
+            <output role="status"></output>
+        </form>
         <p class="controls" id="instructions" hidden>Aim with the crosshair · Left button: fire · Right button: thrust · Space: pause · Esc: release mouse · M: galaxy map · Radar: dots are ships, squares are stations. Follow the diamond and fly into the delivery station.</p>
         <p class="controls" id="radio" role="status" hidden></p>
         <p class="controls" id="mouse-status" role="status" hidden>Click the cockpit to take control again.</p>

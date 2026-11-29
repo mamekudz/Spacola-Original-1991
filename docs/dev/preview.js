@@ -230,6 +230,7 @@
                 if (++endingFrame >= 128) {
                     _SetFlight(false);
                     _ShowTitle(true);
+                    highscores.Offer(galaxy.score);
                     return;
                 }
 
@@ -589,7 +590,8 @@
     }
     mapButton.addEventListener("click", _OpenMap);
     const title = document.querySelector("#title-screen");
-    const sequence = new TitleSequence(title, effects, () => audio.Play("SWON"));
+    const highscores = new Highscores();
+    const sequence = new TitleSequence(title, effects, () => audio.Play("SWON"), highscores);
     const musicButton = document.querySelector("#title-music");
     const titleMusic = document.querySelector("#title-track");
     let titleRunning = false;
@@ -624,6 +626,8 @@
     const titleButton = document.querySelector("#title-button");
     function _ShowTitle(_visible) {
         title.hidden = !_visible;
+        if (_visible) highscores.Refresh();
+        else highscores.form.hidden = true;
         if (!flight) document.querySelector(".ship").hidden = _visible;
         ++musicAttempt;
         titleRunning = false;
@@ -663,6 +667,7 @@
     window.addEventListener("blur", () => { if (flight) _ReleaseMouse(); });
 
     document.addEventListener("keydown", _event => {
+        if (_event.target.closest?.("#highscore-form")) return;
         if (_event.target.id === "language" && !/^F[1-5]$/.test(_event.code)) return;
         if (_event.altKey || _event.metaKey) return;
         const code = _event.code;
