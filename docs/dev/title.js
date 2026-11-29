@@ -97,7 +97,7 @@ class TitleSequence {
         ctx.save();
         ctx.translate(8, 8);
         ctx.fillStyle = "white";
-        this.stars.Draw(ctx, 0, this.travel);
+        this.stars.Draw(ctx, 0, this.travel + 2 * this.clock.fraction);
         ctx.restore();
         const mask = this.FadeMask();
         if (this.drawnPage !== page || this.drawnMask !== mask || this.drawnLanguage !== gameLanguage.locale) {
@@ -194,7 +194,7 @@ class TitleSequence {
         this.clock.Reset();
         const advance = now => {
             const steps = this.clock.Advance(now);
-            if (this.atlas.naturalWidth && this.cockpit.naturalWidth && steps) {
+            if (this.atlas.naturalWidth && this.cockpit.naturalWidth) {
                 for (let i = 0; i < steps; i++) {
                     this.stars.Step();
                     this.travel += 2;

@@ -168,11 +168,11 @@ class FleetShip {
 
     DropCargo(_system) {
         if (this.hasWare) {
-            _system.pickups.push({ ware: true, points: 0, x: this.x, y: this.y, vx: this.vx, vy: this.vy, delay: 5 / TIMER_HZ });
+            _system.pickups.push({ ware: true, points: 0, x: this.x, y: this.y, vx: this.vx, vy: this.vy, delay: 5 / GAME_HZ });
             this.hasWare = false;
         }
         for (let n = 0; n < this.charge && this.spec.pickupPoints; n++) {
-            _system.pickups.push({ x: this.x, y: this.y, ..._system.ScatterVelocity(this), delay: 5 / TIMER_HZ, points: this.spec.pickupPoints });
+            _system.pickups.push({ x: this.x, y: this.y, ..._system.ScatterVelocity(this), delay: 5 / GAME_HZ, points: this.spec.pickupPoints });
         }
         this.charge = 0;
     }
@@ -221,9 +221,9 @@ class FleetShip {
         const dx = WorldDelta(_flight.x - this.x);
         const dy = WorldDelta(_flight.y - this.y);
         const distance = Math.hypot(dx, dy);
-        const previousTick = Math.floor(this.rotationTick * TIMER_HZ / GAME_HZ);
+        const previousTick = Math.floor(this.rotationTick);
         this.rotationTick += _dt * GAME_HZ;
-        const ticks = Math.floor(this.rotationTick * TIMER_HZ / GAME_HZ) - previousTick;
+        const ticks = Math.floor(this.rotationTick) - previousTick;
         this.reload -= ticks;
         if (this.spec.canFire && this.reload < 0 && distance >= this.spec.minAttackRange && distance < this.spec.attackRange) this.firePending = true;
         const shotCount = _system.enemyShots.length;
@@ -237,7 +237,7 @@ class FleetShip {
     }
 }
 
-const GAME_HZ = 60;
+const GAME_HZ = 71.2 / 2; // SM124: one game update every second vertical blank.
 const CARGO_PRICES = [250, 500, 750, 1000, 1250, 1500, 1750, 2000]; // BCD table at $152FE.
 const TIMER_HZ = 35; // $B758 passes 35 to the game clock initializer $A1EE.
 const SECTOR_SIZE = 4096;
@@ -477,7 +477,7 @@ class StarSystem {
         if (!this.cargo) return false;
         this.cargo--;
         this.pickups.push({ ware: true, points: 0, x: flight.x, y: flight.y,
-            vx: shot.vx, vy: shot.vy, delay: 5 / TIMER_HZ });
+            vx: shot.vx, vy: shot.vy, delay: 5 / GAME_HZ });
         return true;
     }
 

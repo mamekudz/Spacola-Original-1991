@@ -87,6 +87,8 @@
     let paused = false;
     let request = 0;
     const flightClock = new GameClock();
+    const previousPositions = new Map();
+    let previousReturnHeight = 0;
 
     function _PlayerInactive() {
         return Boolean(flight?.returnHeight || playerExplosion);
@@ -131,13 +133,19 @@
         }
     }
 
-    function _Draw() {
+    function _Draw(fraction = 1) {
+        function position(object, axis) {
+            const before = previousPositions.get(object);
+            return before ? object[axis] - (1 - fraction) * WorldDelta(object[axis] - before[axis]) : object[axis];
+        }
+        const cameraX = position(flight, "x");
+        const cameraY = position(flight, "y");
         const cx = canvas.width / 2;
         const cy = canvas.height / 2;
         context.fillStyle = "black";
         context.fillRect(0, 0, canvas.width, canvas.height);
         context.fillStyle = "white";
-        stars.Draw(context, flight.x, flight.y, endingFrame);
+        stars.Draw(context, cameraX, cameraY, endingFrame ? endingFrame - 1 + fraction : 0);
         radarContext.clearRect(0, 0, radar.width, radar.height);
         radarContext.fillStyle = "white";
         if (endingFrame) {
@@ -146,16 +154,16 @@
         }
         const system = galaxy.current;
         for (const station of system.nearStations) {
-            const dx = WorldDelta(station.x - flight.x);
-            const dy = WorldDelta(station.y - flight.y);
+            const dx = WorldDelta(station.x - cameraX);
+            const dy = WorldDelta(station.y - cameraY);
             _RadarContact(dx, dy, "station");
             _DrawShape(context, EFFECT_SHAPES.station[0], cx + dx, cy + dy, effects);
             const lamp = [1, 2, 3, 4, 4, 3, 2][Math.floor(tick / 8) % 7];
             _DrawShape(context, EFFECT_SHAPES.station[lamp], cx + dx, cy + dy, effects);
         }
         for (const ship of system.visible) {
-            const dx = ship.x - flight.x;
-            const dy = ship.y - flight.y;
+            const dx = position(ship, "x") - cameraX;
+            const dy = position(ship, "y") - cameraY;
             for (const layer of ship.spec.layers) {
                 if (layer.requiresShield && !ship.shield) continue;
                 const damaged = ship.damageTime !== null && layer.damagedIds;
@@ -175,8 +183,8 @@
             }
             _RadarContact(dx, dy, "ship");
         }
-        if (!system.delivered) _RadarContact(WorldDelta(system.destination.x - flight.x),
-            WorldDelta(system.destination.y - flight.y), "destination");
+        if (!system.delivered) _RadarContact(WorldDelta(system.destination.x - cameraX),
+            WorldDelta(system.destination.y - cameraY), "destination");
         const [sx, sy] = galaxy.current.coordinates;
         const sectorCode = ((sx & 15) * 16 + (sy & 15)).toString(16).padStart(2, "0");
         const age = tick - panelEventStart;
@@ -186,36 +194,37 @@
             const frame = pickup.ware ? EFFECT_SHAPES["looseWare" + ((system.id - 1) >> 3)][0]
                 : EFFECT_SHAPES.pickup[Math.floor(tick / 8) % 16];
             _DrawShape(context, frame,
-                cx + pickup.x - flight.x, cy + pickup.y - flight.y, effects);
+                cx + position(pickup, "x") - cameraX, cy + position(pickup, "y") - cameraY, effects);
         }
         for (const shot of galaxy.current.enemyShots) {
             if (shot.type === 60) {
                 const frames = [4, 4, 4, 3, 2, 1, 3, 2, 1, 3, 2, 1];
                 const id = frames[Math.floor(shot.age * 20) % frames.length];
-                _DrawShape(context, FLEET_SHAPES.HURR.find(frame => frame.id === id), cx + shot.x - flight.x, cy + shot.y - flight.y);
+                _DrawShape(context, FLEET_SHAPES.HURR.find(frame => frame.id === id), cx + position(shot, "x") - cameraX, cy + position(shot, "y") - cameraY);
             } else if (shot.laser) {
-                _DrawShape(context, FLEET_SHAPES.LASR.find(frame => frame.id === shot.heading + 1), cx + shot.x - flight.x, cy + shot.y - flight.y);
+                _DrawShape(context, FLEET_SHAPES.LASR.find(frame => frame.id === shot.heading + 1), cx + position(shot, "x") - cameraX, cy + position(shot, "y") - cameraY);
             } else {
                 _DrawShape(context, shot.frame === 179 || shot.frame === 180 ? EFFECT_SHAPES.invaderVariants[shot.frame - 179] : shot.type === 59 ? EFFECT_SHAPES.invaderShot[0] : EFFECT_SHAPES.shot[0],
-                    cx + shot.x - flight.x, cy + shot.y - flight.y, effects);
+                    cx + position(shot, "x") - cameraX, cy + position(shot, "y") - cameraY, effects);
             }
         }
         if (!_PlayerInactive() && controls.thrust) DrawThrusters((x, y, shape, atlas) => _DrawShape(context, shape, x, y, atlas),
             effects, flight.heading, tick, cx, cy);
         for (const shot of flight.shots) {
-            _DrawShape(context, EFFECT_SHAPES.shot[0], cx + shot.x - flight.x, cy + shot.y - flight.y, effects);
+            _DrawShape(context, EFFECT_SHAPES.shot[0], cx + position(shot, "x") - cameraX, cy + position(shot, "y") - cameraY, effects);
         }
         if (!_PlayerInactive() && galaxy.lives > 0) _DrawSprite(player, Math.round(flight.heading) % 32, cx, cy);
         if (flight.returnHeight) {
             const phase = Math.floor(((600 - flight.returnHeight) / 3) % 24 / 8);
             _DrawShape(context, EFFECT_SHAPES.playerReturn[2 - phase], cx, cy, effects);
             _DrawShape(context, EFFECT_SHAPES.playerReturn[3], cx, cy + 4, effects);
-            _DrawShape(context, EFFECT_SHAPES.playerReturn[4], cx, flight.returnHeight, effects);
+            const height = previousReturnHeight || flight.returnHeight;
+            _DrawShape(context, EFFECT_SHAPES.playerReturn[4], cx, height + fraction * (flight.returnHeight - height), effects);
         } else if (flight.shieldTicks && !_PlayerInactive()) {
             _DrawShape(context, EFFECT_SHAPES.playerShield[tick % 2], cx, cy, effects);
         }
         for (const burst of bursts) {
-            _DrawShape(context, burst.frames[Math.floor(burst.age * 18)], cx + burst.x - flight.x, cy + burst.y - flight.y, effects);
+            _DrawShape(context, burst.frames[Math.floor(burst.age * 18)], cx + position(burst, "x") - cameraX, cy + position(burst, "y") - cameraY, effects);
         }
         if (aimPoint && !_PlayerInactive() && galaxy.lives > 0) _DrawShape(context, EFFECT_SHAPES.aim[0], aimPoint.x, aimPoint.y, effects);
     }
@@ -224,6 +233,13 @@
         const step = 1 / GAME_HZ;
         const steps = flightClock.Advance(_time);
         for (let frame = 0; frame < steps; frame++) {
+            previousPositions.clear();
+            const remember = object => previousPositions.set(object, { x: object.x, y: object.y });
+            remember(flight);
+            previousReturnHeight = flight.returnHeight;
+            for (const objects of [galaxy.current.visible, galaxy.current.pickups, galaxy.current.enemyShots, flight.shots, bursts]) {
+                for (const object of objects) remember(object);
+            }
             tick++;
             stars.Step();
             if (endingFrame) {
@@ -236,8 +252,7 @@
 
                 continue;
             }
-            const timerStep = Math.floor(tick * TIMER_HZ / GAME_HZ) !== Math.floor((tick - 1) * TIMER_HZ / GAME_HZ);
-            if (timerStep && flight.shieldTicks > 0) {
+            if (flight.shieldTicks > 0) {
                 flight.shieldTicks--;
                 if (flight.shieldTicks === 70) _PanelMessage(12);
                 if (!flight.shieldTicks) audio.Play("SHIELDAW");
@@ -365,7 +380,7 @@
             }
 
         }
-        if (steps) _Draw();
+        _Draw(flightClock.fraction);
         request = requestAnimationFrame(_Tick);
     }
 
@@ -394,6 +409,8 @@
         _ReleaseMouse();
         cancelAnimationFrame(request);
         flightClock.Reset();
+        previousPositions.clear();
+        previousReturnHeight = 0;
         pause.textContent = GameText(paused ? "Resume (F4)" : "Pause (F4)");
         if (paused) {
             _SaveGalaxy();
