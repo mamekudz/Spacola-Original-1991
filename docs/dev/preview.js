@@ -594,6 +594,18 @@
     const title = document.querySelector("#title-screen");
     const highscores = new Highscores();
     const sequence = new TitleSequence(title, effects, () => audio.Play("SWON"), highscores);
+    const cadence = document.querySelector("#cadence");
+    function setSmooth30(enabled) {
+        flightClock.SetSmooth30(enabled);
+        sequence.clock.SetSmooth30(enabled);
+        cadence.setAttribute("aria-pressed", String(enabled));
+    }
+    const cadenceKey = "spacola.1991.smooth30";
+    try { setSmooth30(localStorage.getItem(cadenceKey) === "true"); } catch { /* Storage is optional. */ }
+    cadence.addEventListener("click", () => {
+        setSmooth30(!flightClock.smooth30);
+        try { localStorage.setItem(cadenceKey, String(flightClock.smooth30)); } catch { /* Session only. */ }
+    });
     const titleMusic = document.querySelector("#title-track");
     let titleRunning = false;
     let musicAttempt = 0;

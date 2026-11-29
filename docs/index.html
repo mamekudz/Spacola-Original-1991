@@ -26,6 +26,7 @@
         .language select { font: inherit; color-scheme: dark; }
         #atlas-book { color: #ddd; }
         button { font: inherit; min-width: 3rem; padding: .4rem; }
+        #cadence[aria-pressed="true"] { background: #fff; color: #111; outline: 2px solid #888; }
         #touch-controls { display: flex; justify-content: center; gap: .35rem; padding: .35rem; }
         #touch-controls button { min-height: 48px; flex: 1; touch-action: none; user-select: none; }
         #touch-controls button.active { background: #fff; color: #111; outline: 2px solid #888; }
@@ -81,6 +82,7 @@
             <button id="pause" hidden>Pause (F4)</button>
             <button id="end" hidden>End flight (F3)</button>
             <button id="sound" aria-pressed="true">Sound (F5)</button>
+            <button id="cadence" type="button" aria-pressed="false">Smooth 30 fps</button>
             <span class="language"><label for="language">Language</label><select id="language"></select></span>
             <a id="atlas-book" href="books/Spacola-en-US.pdf" target="_blank" rel="noopener">Star Atlas (PDF)</a>
         </nav>

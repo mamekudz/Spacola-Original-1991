@@ -12,4 +12,6 @@ Zum lokalen Spielen genügt ein statischer HTTP-Server mit `docs/` als Stammverz
 
 **Für eine Darstellung nahe am Atari-Original empfehlen wir 70 Hz, sofern dein Monitor diese Einstellung unterstützt.** Auf dem monochromen SM124 mit 71,2 Hz wechselte Spacola das Bild normalerweise bei jedem zweiten vertikalen Rücklauf. Das ergibt rund 35,6 Spielbilder pro Sekunde. Der Browser misst den Bildschirmtakt. Liegt ein ganzzahliges Vielfaches der gemessenen Bilddauer innerhalb von 2 % der ursprünglichen Spielbilddauer, übernimmt er diesen Rhythmus. Bei 70 Hz steht jedes Spielbild genau zwei Monitorbilder lang (35 Spielbilder/s, rund 1,7 % langsamer). Bei 60 Hz bleibt das Spieltempo bei 35,6 Bildern/s. Manche Bilder stehen einen, andere zwei Bildschirmtakte lang. Dadurch kann Bewegung leicht ungleichmäßig wirken.
 
+Bei 60 Hz kannst du **Gleichmäßige 30 fps** einschalten. Jedes Spielbild bleibt genau zwei Bildschirmaktualisierungen sichtbar. Dadurch läuft das Spiel gleichmäßiger und rund 16 % langsamer. Ein weiterer Klick stellt das Originaltempo wieder her. Die Option ist anfangs aus. Der Browser merkt sich deine Wahl. Bei 70 Hz verwenden beide Einstellungen 35 Spielbilder pro Sekunde.
+
 [Sternenatlas (PDF)](docs/books/Spacola-de-DE.pdf)

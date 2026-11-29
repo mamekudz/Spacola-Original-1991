@@ -27,6 +27,8 @@ To play locally, serve `docs/` with a static HTTP server. GitHub Pages serves th
 
 **For a display close to the Atari original, select 70 Hz if your monitor supports it.** Spacola normally changed the picture every second vertical blank on the 71.2 Hz monochrome SM124, giving about 35.6 game frames per second. The browser measures the display cadence. If a whole number of refreshes per game frame comes within 2% of the original frame duration, it uses that rhythm. At 70 Hz each game frame lasts exactly two refreshes (35 fps, about 1.7% slower). At 60 Hz the game keeps its 35.6 fps timing, so frames alternate irregularly between one and two refreshes. Movement can look slightly uneven.
 
+On a 60 Hz display, enable **Smooth 30 fps** to hold every game frame for exactly two refreshes. Motion is evenly paced and gameplay is about 16% slower. Click again to return to the original tempo. The option is off by default and your browser remembers your choice. At 70 Hz both settings use 35 fps.
+
 [Star Atlas (PDF)](docs/books/Spacola-en-US.pdf)
 
 <a id="de-de"></a>
@@ -42,6 +44,8 @@ F1 öffnet die Systemkarte. Ziele mit der Maus, feuere mit der linken Taste und 
 Zum lokalen Spielen genügt ein statischer HTTP-Server mit `docs/` als Stammverzeichnis. GitHub Pages verwendet denselben Ordner auf `main`. Die Originaleffekte und der Triebwerkston sind enthalten. Klicke auf das Titelbild, um die Titelmusik zu starten, falls dein Browser die automatische Wiedergabe blockiert.
 
 **Für eine Darstellung nahe am Atari-Original empfehlen wir 70 Hz, sofern dein Monitor diese Einstellung unterstützt.** Auf dem monochromen SM124 mit 71,2 Hz wechselte Spacola das Bild normalerweise bei jedem zweiten vertikalen Rücklauf. Das ergibt rund 35,6 Spielbilder pro Sekunde. Der Browser misst den Bildschirmtakt. Liegt ein ganzzahliges Vielfaches der gemessenen Bilddauer innerhalb von 2 % der ursprünglichen Spielbilddauer, übernimmt er diesen Rhythmus. Bei 70 Hz steht jedes Spielbild genau zwei Monitorbilder lang (35 Spielbilder/s, rund 1,7 % langsamer). Bei 60 Hz bleibt das Spieltempo bei 35,6 Bildern/s. Manche Bilder stehen einen, andere zwei Bildschirmtakte lang. Dadurch kann Bewegung leicht ungleichmäßig wirken.
+
+Bei 60 Hz kannst du **Gleichmäßige 30 fps** einschalten. Jedes Spielbild bleibt genau zwei Bildschirmaktualisierungen sichtbar. Dadurch läuft das Spiel gleichmäßiger und rund 16 % langsamer. Ein weiterer Klick stellt das Originaltempo wieder her. Die Option ist anfangs aus. Der Browser merkt sich deine Wahl. Bei 70 Hz verwenden beide Einstellungen 35 Spielbilder pro Sekunde.
 
 [Sternenatlas (PDF)](docs/books/Spacola-de-DE.pdf)
 
@@ -59,6 +63,8 @@ Para jugar en local, sirve la carpeta `docs/` con un servidor HTTP estático. Gi
 
 **Para una presentación fiel al Atari, selecciona 70 Hz si tu monitor lo permite.** En el SM124 monocromo de 71,2 Hz, Spacola cambiaba de imagen cada dos refrescos: unos 35,6 fotogramas de juego por segundo. El navegador mide la cadencia y usa un número entero de refrescos por fotograma si la duración resultante se desvía como máximo un 2 % de la original. A 70 Hz cada fotograma dura dos refrescos (35 fps, un 1,7 % más lento). A 60 Hz el juego conserva los 35,6 fps y cada imagen dura uno o dos refrescos, lo que puede hacer que el movimiento parezca algo irregular.
 
+En una pantalla de 60 Hz, activa **30 fps estables** para mostrar cada fotograma durante dos refrescos. El movimiento es uniforme y el juego va aproximadamente un 16 % más despacio. Pulsa otra vez para recuperar el ritmo original. La opción está desactivada al principio y el navegador recuerda tu elección. A 70 Hz ambos modos usan 35 fps.
+
 [Atlas estelar (PDF)](docs/books/Spacola-es-ES.pdf)
 
 <a id="fr-fr"></a>
@@ -74,6 +80,8 @@ Appuyez sur F1 pour ouvrir la carte. Visez avec la souris, tirez avec le bouton 
 Pour jouer en local, servez le dossier `docs/` avec un serveur HTTP statique. GitHub Pages utilise ce dossier sur la branche `main`. Les bruitages d’origine et le son du moteur sont inclus. Si le navigateur bloque la lecture automatique, cliquez sur l’écran titre pour lancer la musique.
 
 **Pour retrouver le rythme de l’Atari, choisissez 70 Hz si votre écran le permet.** Sur le SM124 monochrome à 71,2 Hz, Spacola changeait normalement d’image tous les deux balayages, soit environ 35,6 images de jeu par seconde. Le navigateur mesure la cadence et choisit un nombre entier de rafraîchissements par image si sa durée reste à moins de 2 % de celle d’origine. À 70 Hz, chaque image dure deux rafraîchissements (35 images/s, environ 1,7 % plus lent). À 60 Hz, le jeu conserve ses 35,6 images/s. Certaines images durent un rafraîchissement, d’autres deux, ce qui peut rendre le mouvement légèrement irrégulier.
+
+Sur un écran à 60 Hz, activez **30 images/s régulières** pour afficher chaque image pendant deux rafraîchissements. Le mouvement est régulier et le jeu ralentit d’environ 16 %. Cliquez à nouveau pour retrouver le rythme d’origine. L’option est désactivée par défaut et le navigateur mémorise votre choix. À 70 Hz, les deux modes affichent 35 images/s.
 
 [Atlas stellaire (PDF)](docs/books/Spacola-fr-FR.pdf)
 
@@ -91,6 +99,8 @@ F1 で星系マップを開きます。マウスで照準を合わせ、左ボ�
 
 **当時の Atari に近い表示にするには、モニターが対応していれば 70 Hz を選んでください。** 71.2 Hz のモノクロモニター SM124 では、通常は垂直帰線 2 回につき 1 回画面を更新し、毎秒約 35.6 コマで動作しました。ブラウザーは表示周期を測り、その整数倍と元のゲームの 1 コマの長さとの差が 2% 以内なら同期します。70 Hz では各コマをちょうど 2 回ずつ表示します（毎秒 35 コマで、元より約 1.7% 遅くなります）。60 Hz では毎秒 35.6 コマを維持するため、各コマの表示が 1 回または 2 回となり、動きがやや不均一に見えることがあります。
 
+60 Hz の画面では **なめらかな30 fps** をオンにすると、各コマをちょうど2回ずつ表示します。動きは均一になり、ゲームの進行は約16%遅くなります。もう一度押すと元の速さに戻ります。初期設定はオフで、選択はブラウザーに保存されます。70 Hz ではどちらの設定も毎秒35コマです。
+
 [星図帳（PDF）](docs/books/Spacola-ja-JP.pdf)
 
 <a id="ko-kr"></a>
@@ -106,6 +116,8 @@ F1을 누르면 항성계 지도가 열립니다. 마우스로 조준하고 왼�
 로컬에서 플레이하려면 정적 HTTP 서버의 루트를 `docs/`로 설정하세요. GitHub Pages에서도 `main` 브랜치의 같은 폴더를 사용합니다. 원작의 효과음과 엔진 소리가 포함되어 있습니다. 자동 재생이 차단되면 타이틀 화면을 눌러 음악을 재생하세요.
 
 **원작 Atari의 화면 움직임을 재현하려면 모니터가 지원할 경우 70 Hz를 선택하세요.** 71.2 Hz 흑백 SM124에서 Spacola는 보통 수직 귀선 두 번마다 화면을 바꿔 초당 약 35.6장의 게임 화면을 표시했습니다. 브라우저는 화면 주기를 측정하고 그 정수배가 원래 게임 프레임 시간과 2% 이내로 일치하면 동기화합니다. 70 Hz에서는 각 프레임이 정확히 두 번 표시됩니다(초당 35프레임, 원작보다 약 1.7% 느림). 60 Hz에서는 초당 35.6프레임을 유지하므로 각 화면이 한 번 또는 두 번 표시되어 움직임이 조금 고르지 않게 보일 수 있습니다.
+
+60 Hz 화면에서 **부드러운 30 fps**를 켜면 각 게임 프레임이 정확히 두 번씩 표시됩니다. 움직임은 고르게 보이고 게임은 약 16% 느려집니다. 다시 누르면 원래 속도로 돌아갑니다. 기본값은 꺼짐이며 브라우저가 선택을 기억합니다. 70 Hz에서는 두 모드 모두 초당 35프레임입니다.
 
 [별자리 항해록 (PDF)](docs/books/Spacola-ko-KR.pdf)
 
@@ -123,6 +135,8 @@ F1을 누르면 항성계 지도가 열립니다. 마우스로 조준하고 왼�
 
 **Для более точного воспроизведения на современном экране выберите 70 Гц, если монитор поддерживает этот режим.** На монохромном SM124 с частотой 71,2 Гц Spacola обычно меняла кадр на каждом втором кадровом импульсе, то есть примерно 35,6 раза в секунду. Браузер измеряет период обновления и выбирает целое число таких периодов на кадр, если отличие от исходной длительности кадра не превышает 2 %. При 70 Гц каждый кадр держится ровно два обновления (35 кадров/с, примерно на 1,7 % медленнее оригинала). При 60 Гц игра сохраняет темп 35,6 кадра/с, поэтому одни кадры видны одно обновление, другие — два. Движение может казаться слегка неравномерным.
 
+На экране 60 Гц включите **Плавные 30 кадров/с**, чтобы каждый кадр держался ровно два обновления экрана. Движение станет равномерным, а игра замедлится примерно на 16 %. Повторное нажатие вернёт исходный темп. По умолчанию режим выключен. Браузер запоминает выбор. При 70 Гц оба режима дают 35 кадров/с.
+
 [Звёздный атлас (PDF)](docs/books/Spacola-ru-RU.pdf)
 
 <a id="zh-cn"></a>
@@ -138,5 +152,7 @@ F1을 누르면 항성계 지도가 열립니다. 마우스로 조준하고 왼�
 在本地游玩时，可将 `docs/` 设为静态 HTTP 服务器的根目录。GitHub Pages 也使用 `main` 分支中的这个文件夹。本版本收录了原版音效和引擎声。如果浏览器阻止自动播放，请点击标题画面播放标题音乐。
 
 **要获得接近 Atari 原版的画面节奏，建议在显示器支持的情况下选择 70 Hz。** 原版在 71.2 Hz 的 SM124 单色显示器上通常每两次垂直回扫更新一次画面，每秒约 35.6 帧。浏览器测量实际刷新周期；如果整数个刷新周期与原版一帧的时长相差不超过 2%，游戏就按这个节奏运行。在 70 Hz 下，每帧正好显示两次（每秒 35 帧，比原版慢约 1.7%）。在 60 Hz 下，游戏仍按每秒 35.6 帧运行，有些帧显示一次，有些显示两次，移动看起来可能略有不均。
+
+在 60 Hz 显示器上，开启**平滑 30 帧**后，每个游戏画面恰好显示两个刷新周期，运动更均匀，游戏速度约慢 16%。再按一次即可恢复原速。此选项默认关闭，浏览器会记住你的选择。在 70 Hz 下，两种设置均为每秒 35 帧。
 
 [星际航行图册（PDF）](docs/books/Spacola-zh-CN.pdf)

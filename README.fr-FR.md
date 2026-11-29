@@ -12,4 +12,6 @@ Pour jouer en local, servez le dossier `docs/` avec un serveur HTTP statique. Gi
 
 **Pour retrouver le rythme de l’Atari, choisissez 70 Hz si votre écran le permet.** Sur le SM124 monochrome à 71,2 Hz, Spacola changeait normalement d’image tous les deux balayages, soit environ 35,6 images de jeu par seconde. Le navigateur mesure la cadence et choisit un nombre entier de rafraîchissements par image si sa durée reste à moins de 2 % de celle d’origine. À 70 Hz, chaque image dure deux rafraîchissements (35 images/s, environ 1,7 % plus lent). À 60 Hz, le jeu conserve ses 35,6 images/s. Certaines images durent un rafraîchissement, d’autres deux, ce qui peut rendre le mouvement légèrement irrégulier.
 
+Sur un écran à 60 Hz, activez **30 images/s régulières** pour afficher chaque image pendant deux rafraîchissements. Le mouvement est régulier et le jeu ralentit d’environ 16 %. Cliquez à nouveau pour retrouver le rythme d’origine. L’option est désactivée par défaut et le navigateur mémorise votre choix. À 70 Hz, les deux modes affichent 35 images/s.
+
 [Atlas stellaire (PDF)](docs/books/Spacola-fr-FR.pdf)

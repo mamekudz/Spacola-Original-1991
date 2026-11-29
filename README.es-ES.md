@@ -12,4 +12,6 @@ Para jugar en local, sirve la carpeta `docs/` con un servidor HTTP estático. Gi
 
 **Para una presentación fiel al Atari, selecciona 70 Hz si tu monitor lo permite.** En el SM124 monocromo de 71,2 Hz, Spacola cambiaba de imagen cada dos refrescos: unos 35,6 fotogramas de juego por segundo. El navegador mide la cadencia y usa un número entero de refrescos por fotograma si la duración resultante se desvía como máximo un 2 % de la original. A 70 Hz cada fotograma dura dos refrescos (35 fps, un 1,7 % más lento). A 60 Hz el juego conserva los 35,6 fps y cada imagen dura uno o dos refrescos, lo que puede hacer que el movimiento parezca algo irregular.
 
+En una pantalla de 60 Hz, activa **30 fps estables** para mostrar cada fotograma durante dos refrescos. El movimiento es uniforme y el juego va aproximadamente un 16 % más despacio. Pulsa otra vez para recuperar el ritmo original. La opción está desactivada al principio y el navegador recuerda tu elección. A 70 Hz ambos modos usan 35 fps.
+
 [Atlas estelar (PDF)](docs/books/Spacola-es-ES.pdf)

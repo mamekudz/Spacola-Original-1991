@@ -2,7 +2,24 @@
 
 // Align original game frames with a stable monitor cadence, as in Bolo Classic 1986.
 class GameClock {
-    constructor() { this.Reset(); }
+    constructor() {
+        this.smooth30 = false;
+        this.Reset();
+    }
+
+    SetSmooth30(enabled) {
+        this.smooth30 = enabled;
+        this.divisor = this.CadenceDivisor();
+    }
+
+    CadenceDivisor() {
+        if (!this.period) return 0;
+        for (const hz of this.smooth30 ? [GAME_HZ, 30] : [GAME_HZ]) {
+            const divisor = Math.round(1000 / (hz * this.period));
+            if (Math.abs(divisor * this.period * hz / 1000 - 1) <= 0.02) return divisor;
+        }
+        return 0;
+    }
 
     Reset() {
         this.last = null;
@@ -12,9 +29,10 @@ class GameClock {
         this.remainder = 0;
     }
 
-    Measure(interval, stepMs) {
+    Measure(interval) {
         if (interval <= 0 || interval > 100) {
             this.samples.length = 0;
+            this.period = 0;
             this.divisor = 0;
             return;
         }
@@ -24,11 +42,8 @@ class GameClock {
         const median = (sorted[29] + sorted[30]) / 2;
         const stable = sorted.filter(value => Math.abs(value - median) < median * 0.07);
         this.samples.length = 0;
-        this.divisor = 0;
-        if (stable.length < 54) return;
-        this.period = stable.reduce((sum, value) => sum + value, 0) / stable.length;
-        const divisor = Math.round(stepMs / this.period);
-        if (Math.abs(divisor * this.period / stepMs - 1) <= 0.02) this.divisor = divisor;
+        this.period = stable.length < 54 ? 0 : stable.reduce((sum, value) => sum + value, 0) / stable.length;
+        this.divisor = this.CadenceDivisor();
     }
 
     Advance(now) {
@@ -39,7 +54,7 @@ class GameClock {
         const stepMs = 1000 / GAME_HZ;
         const interval = now - this.last;
         this.last = now;
-        this.Measure(interval, stepMs);
+        this.Measure(interval);
         const elapsed = Math.max(0, Math.min(250, interval));
         let increment = elapsed / stepMs;
         if (this.divisor) {
