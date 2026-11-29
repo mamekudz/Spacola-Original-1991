@@ -634,7 +634,7 @@
     document.querySelector("#language").addEventListener("change", _ResumeTitleAudio);
     document.addEventListener("keydown", event => {
         if (!event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey &&
-            !["F1", "F5", "Escape"].includes(event.code) && !event.target.closest?.("button, a")) {
+            !guide.open && !["F1", "F5", "F9", "Escape"].includes(event.code) && !event.target.closest?.("button, a")) {
             _ResumeTitleAudio();
         }
     });
