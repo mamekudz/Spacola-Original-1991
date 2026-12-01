@@ -1,0 +1,85 @@
+[
+    {
+        "main": 1,
+        "minor": 7,
+        "revision": 0,
+        "date": "2026-12-01",
+        "commit": "200e8fa",
+        "info": [
+            "Corrected the monochrome cargo display for all eight goods. Browser tests check all 512 pixels per item as well as inventory, delivery, and payment.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 6,
+        "revision": 0,
+        "date": "2026-12-01",
+        "commit": "7de6ce6",
+        "info": [
+            "The solar system selector displays the SP_LEVEL frame and coffee button over the starfield and uses the title font for the heading.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 5,
+        "revision": 0,
+        "date": "2026-12-01",
+        "commit": "7fdd5b5",
+        "info": [
+            "Further solar systems unlock after the first delivery. Loading a saved cargo thief preserves station coordinates.<context=\"release note\"/>",
+            "Docking, supply pickups, loose cargo, and aliens use the contact boxes and phases found in the 68000 code. Repeated station contacts have a cooldown.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 4,
+        "revision": 0,
+        "date": "2026-11-29",
+        "commits": "c76d9bc..6b3eb8c",
+        "info": [
+            "Verified ramming, cargo loss, enemy fire, and protected respawn in the starting system. Free-flying ships update their controls every fourth frame and their positions every frame.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 3,
+        "revision": 0,
+        "date": "2026-11-29",
+        "commits": "0e74dd3..c76d9bc",
+        "info": [
+            "Updated ship and thruster animations, made the waving station crew visible, and added supply contacts and a map cheat for testing system unlocks.<context=\"release note\"/>",
+            "Added the original map pointer and a localized quick guide accessible with F9.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 2,
+        "revision": 0,
+        "date": "2026-11-29",
+        "commits": "d3abb82..0e74dd3",
+        "info": [
+            "Added the game book in eight languages, updated the READMEs, and added the high-score display.<context=\"release note\"/>",
+            "Adapted frame pacing to the monitor refresh rate and added an optional 30 fps mode.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 1,
+        "revision": 0,
+        "date": "2026-11-29",
+        "commit": "d3abb82",
+        "info": [
+            "First standalone JavaScript browser export following the reconstruction work on November 27 and 28, 2026.<context=\"release note\"/>",
+            "Added mouse-controlled flight, the cockpit, radar, solar system selection, enemy ships, and local saves.<context=\"release note\"/>",
+            "Added the title sequence, reconstructed graphics and sound effects, and language switching.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 0,
+        "revision": 0,
+        "info": [
+            "Original Spacola game for the Atari ST (1991).<context=\"release note\"/>"
+        ]
+    }
+]
