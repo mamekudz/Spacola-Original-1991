@@ -90,6 +90,31 @@ class TitleSequence {
         return codes.reduce((width, code) => width + (code === 32 ? 10 : this.font.get(code).w) + 2, -2);
     }
 
+    DrawText(ctx, text, center, y, left) {
+        const codes = this.Codes(text);
+        // IDs 192–196 are publisher artwork, not Unicode letters.
+        if (typeof text === "string" && (/[^ -~äüÖÜ]/u.test(text) ||
+            codes.some(code => code !== 32 && !this.font.has(code)) || this.Width(codes) > 494)) {
+            ctx.save();
+            ctx.font = "bold 18px sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = "white";
+            ctx.fillText(text, center, y, 494);
+            ctx.restore();
+            return;
+        }
+        let x = left ?? center - Math.floor(this.Width(codes) / 2);
+        for (const code of codes) {
+            if (code === 32) x += 12;
+            else {
+                const glyph = this.font.get(code);
+                if (this.atlas.naturalWidth) ctx.drawImage(this.atlas, glyph.x, glyph.y, glyph.w, glyph.h, x, y + glyph.oy, glyph.w, glyph.h);
+                x += glyph.w + 2;
+            }
+        }
+    }
+
     Draw(page) {
         const ctx = this.ctx;
         ctx.drawImage(this.cockpit, 0, 0);
@@ -120,29 +145,9 @@ class TitleSequence {
         }
         const lines = this.pages[page][1].map(([y, source]) => [y, typeof source === "function" ? source() : source]);
         for (const [y, text] of lines) {
-            const codes = this.Codes(text);
-            // IDs 192–196 are publisher artwork, not Unicode letters.
-            if (typeof text === "string" && (/[^ -~äüÖÜ]/u.test(text) ||
-                codes.some(code => code !== 32 && !this.font.has(code)) || this.Width(codes) > 494)) {
-                ctx.save();
-                ctx.font = "bold 18px sans-serif";
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                ctx.fillStyle = "white";
-                ctx.fillText(text, 260, y, 494);
-                ctx.restore();
-                continue;
-            }
-            let x = 260 - Math.floor(this.Width(codes) / 2);
-            if (this.pages[page] === this.pages[0] || this.pages[page] === this.pages[1]) x = 260 - Math.floor(this.Width([194, 32, 192, 32, 195]) / 2) + this.Width([194, 32]) + 2;
-            for (const code of codes) {
-                if (code === 32) x += 12;
-                else {
-                    const glyph = this.font.get(code);
-                    draw(glyph, x, y + glyph.oy);
-                    x += glyph.w + 2;
-                }
-            }
+            const stone = this.pages[page] === this.pages[0] || this.pages[page] === this.pages[1];
+            const left = stone ? 260 - Math.floor(this.Width([194, 32, 192, 32, 195]) / 2) + this.Width([194, 32]) + 2 : undefined;
+            this.DrawText(ctx, text, 260, y, left);
         }
         for (const { frame, price, y } of this.pages[page][2] ?? []) {
             draw(frame, 100 + frame.ox, y - 15 + frame.oy);

@@ -1,14 +1,17 @@
 "use strict";
 
 class GalaxyMap {
-    constructor(_canvas, _galaxy, _image, _choose) {
+    constructor(_canvas, _galaxy, _image, _choose, _drawHeading) {
         this.canvas = _canvas;
         this.ctx = _canvas.getContext("2d");
         this.galaxy = _galaxy;
         this.image = _image;
+        this.drawHeading = _drawHeading;
+        this.stars = new Starfield();
         this.cells = _galaxy.MapCells();
         _image.addEventListener("load", () => { if (!_canvas.hidden) this.Draw(); });
         _canvas.addEventListener("pointermove", event => {
+            this.keyboardFocus = false;
             const box = _canvas.getBoundingClientRect();
             this.pointer = event.pointerType === "touch" ? null : {
                 x: Math.floor((event.clientX - box.left) * _canvas.width / box.width),
@@ -30,6 +33,7 @@ class GalaxyMap {
         _canvas.addEventListener("keydown", event => {
             const offsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8 };
             if (event.code in offsets) {
+                this.keyboardFocus = true;
                 this.pointer = null;
                 this.focus = Math.max(0, Math.min(63, this.focus + offsets[event.code]));
                 this.Draw();
@@ -50,6 +54,7 @@ class GalaxyMap {
 
     Open(_id) {
         this.focus = this.cells.indexOf(_id);
+        this.keyboardFocus = false;
         this.pointer = null;
         this.canvas.style.cursor = "";
         this.canvas.hidden = false;
@@ -61,30 +66,38 @@ class GalaxyMap {
         const ctx = this.ctx;
         ctx.fillStyle = "black";
         ctx.fillRect(0, 0, 504, 384);
+        ctx.fillStyle = "white";
+        this.stars.Draw(ctx, 0, 0);
+        ctx.fillStyle = "black";
+        ctx.fillRect(168, 112, 160, 208);
         const tile = (id, x, y) => {
             const frame = EFFECT_SHAPES.map[id - 1];
             if (this.image.naturalWidth) ctx.drawImage(this.image, frame.x, frame.y, frame.w, frame.h, x, y, frame.w, frame.h);
         };
-        for (let y = -1; y <= 8; y++) {
+        // SP_LEVEL panel pieces from the existing atlas, in 16-pixel cells.
+        for (let y = -1; y <= 11; y++) {
             for (let x = -1; x <= 8; x++) {
-                const id = this.cells[y * 8 + x];
-                const inside = x >= 0 && x < 8 && y >= 0 && y < 8;
-                const sprite = !inside ? 4 : this.galaxy.systems[id - 1].delivered ? 2 : this.galaxy.CanEnter(id) ? 3 : 5;
+                let sprite;
+                if (y === -1) sprite = x === -1 ? 6 : x === 8 ? 8 : 7;
+                else if (y === 11) sprite = x === -1 ? 12 : x === 8 ? 14 : 13;
+                else if (x === -1) sprite = 9;
+                else if (x === 8) sprite = 11;
+                else if (y >= 8) sprite = 10;
+                else {
+                    const id = this.cells[y * 8 + x];
+                    sprite = this.galaxy.systems[id - 1].delivered ? 2 : this.galaxy.CanEnter(id) ? 3 : 5;
+                }
                 tile(sprite, 184 + x * 16, 128 + y * 16);
             }
         }
-        const x = this.focus % 8;
-        const y = Math.floor(this.focus / 8);
-        ctx.strokeStyle = "white";
-        ctx.strokeRect(184.5 + x * 16, 128.5 + y * 16, 15, 15);
-        ctx.textAlign = "center";
-        ctx.font = "14px monospace";
-        ctx.fillStyle = "white";
-        ctx.fillText(GameText("Choose the next solar system"), 252, 50, 480);
-        ctx.fillText("MC" + this.galaxy.code, 248, 94);
-        const id = this.cells[this.focus];
-        const status = this.galaxy.systems[id - 1].delivered ? "Delivered" : this.galaxy.CanEnter(id) ? "" : "Locked";
-        ctx.fillText([GameText("System <id/>", { id }), GameText(status)].filter(Boolean).join("  /  "), 248, 300);
+        // The unmasked button carries its own dither and dark silhouette.
+        ctx.fillRect(232, 272, 32, 32);
+        tile(15, 232, 272);
+        if (this.keyboardFocus) {
+            ctx.strokeStyle = "white";
+            ctx.strokeRect(184.5 + this.focus % 8 * 16, 128.5 + Math.floor(this.focus / 8) * 16, 15, 15);
+        }
+        this.drawHeading(ctx, GameText("Choose the next solar system") + ":");
         const showPointer = this.pointer && this.image.naturalWidth;
         this.canvas.style.cursor = showPointer ? "none" : "";
         if (showPointer) tile(1, this.pointer.x, this.pointer.y);

@@ -649,7 +649,7 @@
             _SetPaused(false);
         }
         _SaveGalaxy();
-    });
+    }, (ctx, text) => sequence.DrawText(ctx, text, 252, 60));
     function _OpenMap() {
         if (_PlayerInactive() || endingFrame) return;
         if (galaxy.lives <= 0) {
