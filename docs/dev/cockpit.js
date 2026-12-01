@@ -45,7 +45,12 @@ class Cockpit {
         ctx.globalCompositeOperation = "difference";
         const cargo = EFFECT_SHAPES["cargo" + cargoType][0];
         for (let i = 0; i < Math.min(7, system.cargo); i++) {
-            Glyph(18, 520 + 16 * i, 280);
+            // $153D6 XORs out the empty tile before XORing in the full ware bitmap.
+            // In the monochrome PAC, a cleared bit is white. Atlas ink toggles it black.
+            ctx.globalCompositeOperation = "source-over";
+            ctx.fillStyle = "white";
+            ctx.fillRect(i * 16, 120, cargo.w, cargo.h);
+            ctx.globalCompositeOperation = "difference";
             ctx.drawImage(_atlas, cargo.x, cargo.y, cargo.w, cargo.h, i * 16, 120, cargo.w, cargo.h);
         }
         // $158DA and $1597E: the inactive timer leaves the original panel intact.
