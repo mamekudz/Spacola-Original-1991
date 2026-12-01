@@ -317,7 +317,9 @@
                     age: 0, frames: EFFECT_SHAPES["burst" + ship.spec.hitBurst] });
             }, name => audio.Play(name));
             const system = galaxy.current;
-            const dock = _PlayerInactive() ? null : galaxy.Dock(flight, oldX, oldY);
+            // $E720 dispatches supply, loose ware, station and alien in that order.
+            const contactPhase = system.frame & 3;
+            const dock = contactPhase === 2 && !_PlayerInactive() ? galaxy.Dock(flight) : null;
             if (dock === "WINS") {
                 flight.vx = flight.vy = 0;
                 audio.Play("WINS");
@@ -334,9 +336,9 @@
             }
             system.pickups = system.pickups.filter(pickup => {
                 pickup.animationTick = ((pickup.animationTick ?? 0) + 1) % ((pickup.frameTicks ?? 8) * 16);
-                const contact = system.AdvanceContact(pickup, flight, oldX, oldY, step, 14);
+                const contact = system.AdvancePickup(pickup, flight, step);
                 if (pickup.delay > 0) { pickup.delay = Math.max(0, pickup.delay - step); return true; }
-                if (_PlayerInactive() || !contact) return true;
+                if (_PlayerInactive() || !contact || contactPhase !== (pickup.ware ? 1 : 3)) return true;
                 if (pickup.ware) {
                     if (system.cargo < 7) system.cargo++;
                     audio.Play("GETWARE");
@@ -353,7 +355,8 @@
             const contact = (object,radius) => Crossed(WorldDelta((object.oldX ?? object.x)-oldX),
                 WorldDelta((object.oldY ?? object.y)-oldY),WorldDelta(object.x-flight.x),WorldDelta(object.y-flight.y),radius);
             for (const box of system.nearSupplies) {
-                if (_PlayerInactive() || !contact(box,15)) continue;
+                // $23E6A sets the supply object's half-extents to 10 on both axes.
+                if (contactPhase !== 0 || _PlayerInactive() || !ObjectsOverlap(box, flight, 15)) continue;
                 const used = system.UseSupply(box,galaxy,flight);
                 if (used) { audio.Play(used === "C" ? "CREDIT" : used === "F" ? "FALSCALL" : "GETWARE"); _SaveGalaxy(); }
             }

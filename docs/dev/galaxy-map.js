@@ -69,7 +69,7 @@ class GalaxyMap {
             for (let x = -1; x <= 8; x++) {
                 const id = this.cells[y * 8 + x];
                 const inside = x >= 0 && x < 8 && y >= 0 && y < 8;
-                const sprite = !inside ? 4 : this.galaxy.visited.has(id) ? 2 : this.galaxy.CanEnter(id) ? 3 : 5;
+                const sprite = !inside ? 4 : this.galaxy.systems[id - 1].delivered ? 2 : this.galaxy.CanEnter(id) ? 3 : 5;
                 tile(sprite, 184 + x * 16, 128 + y * 16);
             }
         }
@@ -80,6 +80,7 @@ class GalaxyMap {
         ctx.textAlign = "center";
         ctx.font = "14px monospace";
         ctx.fillStyle = "white";
+        ctx.fillText(GameText("Choose the next solar system"), 252, 50, 480);
         ctx.fillText("MC" + this.galaxy.code, 248, 94);
         const id = this.cells[this.focus];
         const status = this.galaxy.systems[id - 1].delivered ? "Delivered" : this.galaxy.CanEnter(id) ? "" : "Locked";

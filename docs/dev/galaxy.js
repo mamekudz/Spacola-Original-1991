@@ -298,7 +298,7 @@ class FleetShip {
         if (this.spec.collectsAlien || this.spec.wareDestination) {
             for (let i = _system.pickups.length - 1; i >= 0; i--) {
                 const item = _system.pickups[i];
-                if (item.delay > 0 || Math.hypot(WorldDelta(item.x - this.x), WorldDelta(item.y - this.y)) >= 12) continue;
+                if (item.delay > 0 || !ObjectsOverlap(item, this, 8 + (this.spec.contactExtent ?? 8))) continue;
                 if (item.ware) {
                     if (this.hasWare || !this.spec.wareDestination) continue;
                     this.hasWare = true;
@@ -722,26 +722,26 @@ class StarSystem {
         return this.stations.get(sector);
     }
 
-    Dock(flight, oldX, oldY) {
-        if (this.delivered || !this.cargo) return null;
-        const dx = flight.x - oldX;
-        const dy = flight.y - oldY;
-        const length = dx * dx + dy * dy;
-        let first = Infinity;
-        let dock = null;
-        for (const station of this.nearStations) {
-            const x = WorldDelta(station.x - oldX);
-            const y = WorldDelta(station.y - oldY);
-            const t = length ? Math.max(0, Math.min(1, (x * dx + y * dy) / length)) : 0;
-            if (t < first && Math.hypot(x - t * dx, y - t * dy) <= 21) {
-                first = t;
-                dock = station;
-            }
-        }
+    Dock(flight) {
+        if (this.delivered) return null;
+        // Station half-extents (10,10) at $2250E, player (5,5).
+        const dock = this.nearStations.find(station => ObjectsOverlap(station, flight, 15));
         if (!dock) return null;
+        // $22148..$22164 accepts a repeat only after more than 135 ticks.
+        if (dock.lastContact !== undefined && this.frame - dock.lastContact <= 135) return null;
+        dock.lastContact = this.frame;
+        if (dock === this.destination && !this.cargo) return null;
         this.cargo = 0;
         this.delivered = dock === this.destination;
         return this.delivered ? "WINS" : "FALSEPUT";
+    }
+
+    AdvancePickup(item, flight, dt) {
+        item.x += item.vx * dt;
+        item.y += item.vy * dt;
+        // Cargo ejected by a player or destroyed ship ($196F6) and aliens
+        // ($19886) both use 8. The separate launcher at $1954E uses 10.
+        return ObjectsOverlap(item, flight, 5 + 8);
     }
 
     AdvanceContact(item, flight, oldX, oldY, dt, radius) {
@@ -780,7 +780,11 @@ class StarSystem {
         this.visible = [];
         this.nearStations = [];
         const coordinates = [SectorIndex(sx), SectorIndex(sy)];
-        if (coordinates.join() !== this.coordinates?.join()) this.nextLaunch = 0;
+        if (coordinates.join() !== this.coordinates?.join()) {
+            this.nextLaunch = 0;
+            // $224A4 constructs the active station anew on sector entry.
+            if (this.activeStation) delete this.activeStation.lastContact;
+        }
         this.coordinates = coordinates;
         if (_dt > 0) this.frame++;
         this.activeStation = this.Station(sx, sy);
@@ -900,10 +904,10 @@ class Galaxy {
         this.score = Math.min(9999999, this.score + points);
     }
 
-    Dock(flight, oldX, oldY) {
+    Dock(flight) {
         const system = this.current;
         const quantity = system.cargo;
-        const result = system.Dock(flight, oldX, oldY);
+        const result = system.Dock(flight);
         if (result === "WINS") this.AddScore(quantity * CARGO_PRICES[(system.id - 1) >> 3] * (this.gear.H ? 2 : 1));
         return result;
     }
@@ -921,10 +925,15 @@ class Galaxy {
         return cells;
     }
 
+    StationSeed(id) {
+        return (this.number * 3 + this.suffix) * 64 + this.MapCells()[id - 1] - 1;
+    }
+
     CanEnter(_id) {
-        if (!this.visited.size) return _id === 1;
+        const system = this.systems[_id - 1];
+        if (!system || system.delivered) return false;
         const delivered = this.systems.filter(system => system.delivered).length;
-        return this.visited.has(_id) || ((_id - 1) >> 3) <= (delivered >> 3);
+        return delivered === 0 ? _id === 1 : ((_id - 1) >> 3) <= (delivered >> 3);
     }
 
     CompleteNextSystem(preferredId) {
@@ -968,6 +977,8 @@ class Galaxy {
         for (const record of saved.systems) {
             const system = this.systems[record?.id - 1];
             if (!system || !Number.isInteger(record.id)) continue;
+            // Restoring a ship builds its sector and caches the station coordinates.
+            system.stationSeed = this.StationSeed(system.id);
             system.delivered = record.delivered === true;
             if (Number.isInteger(record.aliens) && record.aliens >= 0 && record.aliens <= 40) system.aliens = record.aliens;
             if (Number.isInteger(record.cargo) && record.cargo >= 0 && record.cargo <= 65535) system.cargo = record.cargo;
@@ -1049,7 +1060,7 @@ class Galaxy {
             _flight.returnHeight = this.returnHeight;
             _flight.shieldTicks = 0;
         }
-        const seed = (this.number * 3 + this.suffix) * 64 + this.MapCells()[_id - 1] - 1;
+        const seed = this.StationSeed(_id);
         system.stationSeed = seed;
         const random = McRandom(seed);
         system.destination = system.Station(random(1, 14), random(1, 14));
