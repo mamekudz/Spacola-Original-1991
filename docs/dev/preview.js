@@ -328,7 +328,8 @@
                 audio.Play("WINS");
                 _ShowRadio("Delivery complete.");
                 _Draw();
-                _OpenMap();
+                _SetPaused(true);
+                ShowAccounts(false);
                 return;
             }
             if (dock === "FALSEPUT") {
@@ -657,6 +658,10 @@
     }, (ctx, text) => sequence.DrawText(ctx, text, 252, 60));
     function _OpenMap() {
         if (_PlayerInactive() || endingFrame) return;
+        if (galaxy.completed) {
+            ShowAccounts(true);
+            return;
+        }
         if (galaxy.lives <= 0) {
             if (flight) _SetFlight(false);
             Object.assign(galaxy, new Galaxy());
@@ -787,6 +792,43 @@
     sound.addEventListener("click", _ToggleSound);
     window.addEventListener("blur", () => { systemTens = null; if (flight) _ReleaseMouse(); });
 
+    const accounts = document.querySelector("#accounts");
+    const certificate = document.querySelector("#certificate");
+    function ShowAccounts(retirement) {
+        if (document.pointerLockElement) document.exitPointerLock();
+        document.querySelector("#accounts-heading").textContent = GameText(retirement ? "Pension notice" : "Account statement");
+        document.querySelector("#settlement").hidden = retirement;
+        document.querySelector("#account-next").hidden = retirement;
+        document.querySelector("#pension-finish").hidden = !retirement;
+        document.querySelector("#pension-print").hidden = !retirement;
+        certificate.hidden = !retirement;
+        if (retirement) {
+            document.querySelector("#capital").textContent = galaxy.score;
+            document.querySelector("#monthly").textContent = galaxy.monthlyPension;
+        } else {
+            for (const [key, value] of Object.entries(galaxy.statement))
+                document.getElementById(key).textContent = key === "contribution" ? "-" + value : value;
+        }
+        if (!accounts.open) accounts.showModal();
+    }
+    function CloseAccounts() {
+        const retiring = !certificate.hidden;
+        accounts.close();
+        certificate.hidden = true;
+        if (!retiring) return _OpenMap();
+        const finalScore = galaxy.score;
+        _SetFlight(false);
+        Object.assign(galaxy, new Galaxy());
+        map.cells = galaxy.MapCells();
+        systemId = 1;
+        _SaveGalaxy();
+        _ShowTitle(true);
+        if (!practiceFlight) highscores.Offer(finalScore);
+    }
+    accounts.addEventListener("cancel", event => { event.preventDefault(); CloseAccounts(); });
+    document.querySelector("#account-next").addEventListener("click", CloseAccounts);
+    document.querySelector("#pension-finish").addEventListener("click", CloseAccounts);
+    document.querySelector("#pension-print").addEventListener("click", () => window.print());
     const guide = document.querySelector("#quick-guide");
     let resumeAfterGuide = false;
     function OpenGuide() {
@@ -800,10 +842,18 @@
     });
     document.querySelector("#guide-button").addEventListener("click", OpenGuide);
     document.addEventListener("keydown", _event => {
+        if (/^F(?:[1-9]|1[0-2])$/.test(_event.code)) _event.preventDefault();
         if (_event.ctrlKey && _event.code === "Escape" && document.pointerLockElement) {
             _event.preventDefault();
             _ReleaseMouse();
             document.exitPointerLock();
+            return;
+        }
+        if (accounts.open) {
+            if (!certificate.hidden && !_event.repeat) {
+                if (_event.code === "F5") CloseAccounts();
+                else if (/^F[1-4]$/.test(_event.code)) window.print();
+            }
             return;
         }
         if (guide.open) {
@@ -840,6 +890,11 @@
             if (!_event.repeat) {
                 const id = galaxy.CompleteNextSystem(map.cells[map.focus]);
                 if (id !== null) {
+                    if (galaxy.completed) {
+                        _SaveGalaxy();
+                        ShowAccounts(true);
+                        return;
+                    }
                     map.focus = map.cells.indexOf(id);
                     map.Draw();
                     _SaveGalaxy();

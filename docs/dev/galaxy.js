@@ -908,8 +908,26 @@ class Galaxy {
         const system = this.current;
         const quantity = system.cargo;
         const result = system.Dock(flight);
-        if (result === "WINS") this.AddScore(quantity * CARGO_PRICES[(system.id - 1) >> 3] * (this.gear.H ? 2 : 1));
+        if (result === "WINS") {
+            const freight = quantity * CARGO_PRICES[(system.id - 1) >> 3] * (this.gear.H ? 2 : 1);
+            this.AddScore(freight);
+            // $445C: integer interest on the balance including this delivery.
+            const interest = Math.floor(this.score * 9 / 2400);
+            this.AddScore(interest);
+            const contribution = 100;
+            this.score = Math.max(0, this.score - contribution);
+            this.statement = { freight, interest, contribution, balance: this.score };
+        }
         return result;
+    }
+
+    get completed() {
+        return this.systems.every(system => system.delivered);
+    }
+
+    get monthlyPension() {
+        // $0FAC: multiply the balance by ten, then divide by 1200.
+        return Math.floor(this.score / 120);
     }
 
     MapCells() {

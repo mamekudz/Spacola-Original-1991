@@ -27,6 +27,22 @@
         .language select { font: inherit; color-scheme: dark; }
         #quick-guide { width: min(32rem, 90vw); background: #080808; color: white; border: 1px solid white; }
         #quick-guide::backdrop { background: rgb(0 0 0 / 65%); }
+        #accounts { color: #eee; background: #101010; border: 1px solid; text-align: center; max-width: 95vw; }
+        #accounts::backdrop { background: rgb(0 0 0 / 75%); }
+        #accounts dl { display: grid; grid-template-columns: 1fr auto; text-align: left; gap: .35rem 1rem; }
+        #accounts dd { text-align: right; margin: 0; font-variant-numeric: tabular-nums; }
+        #certificate { position: relative; width: min(640px, 82vw); color: black; }
+        #certificate img { display: block; width: 100%; image-rendering: pixelated; }
+        #certificate output { position: absolute; background: white; font: bold 1em monospace; }
+        #capital { left: 62.5%; top: 42%; }
+        #monthly { left: 65%; top: 68%; }
+        @media print {
+            body:has(#certificate:not([hidden])) main > :not(#accounts),
+            #accounts > :not(#certificate) { display: none; }
+            #accounts:has(#certificate:not([hidden])) { position: static; border: 0; padding: 0; }
+            #accounts::backdrop { background: transparent; }
+            #certificate { width: 100%; }
+        }
         #atlas-book { color: #ddd; }
         button { font: inherit; min-width: 3rem; padding: .4rem; }
         #cadence[aria-pressed="true"], #native-size[aria-pressed="true"] { background: #fff; color: #111; outline: 2px solid #888; }
@@ -93,6 +109,23 @@
             <span class="language"><label for="language">Language</label><select id="language"></select></span>
             <a id="atlas-book" href="books/Spacola-en-US.pdf" target="_blank" rel="noopener">Star Atlas (PDF)</a>
         </nav>
+        <dialog id="accounts" aria-labelledby="accounts-heading">
+            <h2 id="accounts-heading"></h2>
+            <dl id="settlement">
+                <dt>Freight payment</dt><dd id="freight"></dd>
+                <dt>Interest (4.5% per year)</dt><dd id="interest"></dd>
+                <dt>Pension contribution</dt><dd id="contribution"></dd>
+                <dt>Balance</dt><dd id="balance"></dd>
+            </dl>
+            <div id="certificate" hidden>
+                <img src="dev/media/images/SPA_RENT.png" width="640" style="height:auto" alt="Pension notice">
+                <output id="capital" aria-label="Balance"></output>
+                <output id="monthly" aria-label="Monthly pension"></output>
+            </div>
+            <button type="button" id="account-next">Continue</button>
+            <button type="button" id="pension-print" hidden>Print pension notice</button>
+            <button type="button" id="pension-finish" hidden>Finish (F5)</button>
+        </dialog>
         <dialog id="quick-guide" aria-labelledby="guide-heading">
             <h2 id="guide-heading">Quick guide</h2>
             <p id="guide-keys"></p>
