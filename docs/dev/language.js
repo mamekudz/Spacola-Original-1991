@@ -16,7 +16,7 @@ function GameText(_source, _values) {
         option.lang = locale;
         picker.add(option);
     }
-    const texts = Array.from(document.querySelectorAll("nav button:not(#pause), #touch-controls button, #highscore-form label, #highscore-form button, #instructions, #mouse-status, label[for=language]"),
+    const texts = Array.from(document.querySelectorAll("nav button:not(#pause), #touch-controls button, #highscore-form label, #highscore-form button, #instructions, #mouse-hint, #mouse-status, label[for=language]"),
         element => [element, element.textContent]);
     const attributes = ["aria-label", "alt"].flatMap(attribute =>
         Array.from(document.querySelectorAll("[" + attribute + "]"), element =>

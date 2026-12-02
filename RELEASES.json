@@ -1,6 +1,15 @@
 [
     {
         "main": 1,
+        "minor": 8,
+        "revision": 0,
+        "date": "2026-12-01",
+        "info": [
+            "Added a persistent 1:1 display option for the original 640 × 400 picture.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
         "minor": 7,
         "revision": 0,
         "date": "2026-12-01",

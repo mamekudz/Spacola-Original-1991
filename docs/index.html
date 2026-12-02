@@ -18,6 +18,7 @@
         .controls { text-align: center; font-size: .9rem; }
         [hidden] { display: none !important; }
         .screen { position: relative; image-rendering: pixelated; }
+        .screen.native-size { width: var(--native-width); margin-inline: auto; }
         .cockpit { display: block; width: 100%; height: auto; }
         .ship { position: absolute; left: 38.125%; top: 46%; width: 5%; height: 8%; overflow: hidden; }
         .ship img { display: block; width: 3200%; height: 100%; }
@@ -28,11 +29,11 @@
         #quick-guide::backdrop { background: rgb(0 0 0 / 65%); }
         #atlas-book { color: #ddd; }
         button { font: inherit; min-width: 3rem; padding: .4rem; }
-        #cadence[aria-pressed="true"] { background: #fff; color: #111; outline: 2px solid #888; }
+        #cadence[aria-pressed="true"], #native-size[aria-pressed="true"] { background: #fff; color: #111; outline: 2px solid #888; }
         #touch-controls { display: flex; justify-content: center; gap: .35rem; padding: .35rem; }
         #touch-controls button { min-height: 48px; flex: 1; touch-action: none; user-select: none; }
         #touch-controls button.active { background: #fff; color: #111; outline: 2px solid #888; }
-        .touch-flight #instructions { display: none; }
+        .touch-flight #mouse-hint, .touch-flight #instructions { display: none; }
         @media (orientation: landscape) and (pointer: coarse) {
             main { width: min(100%, 640px, calc((100svh - 56px) * 1.6)); }
         }
@@ -70,6 +71,8 @@
                 <canvas width="640" height="400" hidden></canvas>
             </section>
         </div>
+        <p class="controls" id="mouse-hint">Click the game to capture the mouse. Ctrl+Esc releases it.</p>
+        <p class="controls" id="instructions" hidden>Aim with the crosshair · Left button: fire · Right button: thrust · Space: pause · Ctrl+Esc: release mouse · M: galaxy map · Radar: dots are ships, squares are stations. Follow the diamond and fly into the delivery station.</p>
         <div id="touch-controls" hidden>
             <button data-action="fire">Fire</button>
             <button data-action="both">Fire + thrust</button>
@@ -86,6 +89,7 @@
             <button id="sound" aria-pressed="true">Sound (F5)</button>
             <button id="guide-button" aria-keyshortcuts="F9">Quick guide</button>
             <button id="cadence" type="button" aria-pressed="false">Smooth 30 fps</button>
+            <button id="native-size" type="button" aria-pressed="false" title="640 × 400">1:1</button>
             <span class="language"><label for="language">Language</label><select id="language"></select></span>
             <a id="atlas-book" href="books/Spacola-en-US.pdf" target="_blank" rel="noopener">Star Atlas (PDF)</a>
         </nav>
@@ -101,7 +105,6 @@
             <button type="submit">Save highscore</button>
             <output role="status"></output>
         </form>
-        <p class="controls" id="instructions" hidden>Aim with the crosshair · Left button: fire · Right button: thrust · Space: pause · Esc: release mouse · M: galaxy map · Radar: dots are ships, squares are stations. Follow the diamond and fly into the delivery station.</p>
         <p class="controls" id="radio" role="status" hidden></p>
         <p class="controls" id="mouse-status" role="status" hidden>Click the cockpit to take control again.</p>
     </main>

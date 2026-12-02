@@ -1,5 +1,14 @@
 "use strict";
 
+async function RequestGameMouse(canvas) {
+    try {
+        await canvas.requestPointerLock({ unadjustedMovement: true });
+    } catch (error) {
+        if (error.name !== "NotSupportedError") throw error;
+        await canvas.requestPointerLock();
+    }
+}
+
 class GalaxyMap {
     constructor(_canvas, _galaxy, _image, _choose, _drawHeading) {
         this.canvas = _canvas;
@@ -10,24 +19,39 @@ class GalaxyMap {
         this.stars = new Starfield();
         this.cells = _galaxy.MapCells();
         _image.addEventListener("load", () => { if (!_canvas.hidden) this.Draw(); });
-        _canvas.addEventListener("pointermove", event => {
+        _canvas.addEventListener("mousemove", event => {
             this.keyboardFocus = false;
-            const box = _canvas.getBoundingClientRect();
-            this.pointer = event.pointerType === "touch" ? null : {
-                x: Math.floor((event.clientX - box.left) * _canvas.width / box.width),
-                y: Math.floor((event.clientY - box.top) * _canvas.height / box.height)
-            };
-            const cell = this.CellAt(event);
+            if (document.pointerLockElement !== _canvas || event.pointerType === "touch") return;
+            this.pointer ??= this.FocusPoint();
+            this.pointer.x = Math.max(0, Math.min(_canvas.width - 1, this.pointer.x + event.movementX));
+            this.pointer.y = Math.max(0, Math.min(_canvas.height - 1, this.pointer.y + event.movementY));
+            const cell = this.CellAt(this.pointer);
             if (cell >= 0) this.focus = cell;
             this.Draw();
         });
-        _canvas.addEventListener("pointerleave", () => {
+        document.addEventListener("pointerlockchange", () => {
+            if (_canvas.hidden) return;
+            if (document.pointerLockElement === _canvas) {
+                this.pointer = this.FocusPoint();
+                this.Draw();
+                return;
+            }
             this.pointer = null;
             this.Draw();
         });
         _canvas.addEventListener("click", event => {
             event.stopPropagation();
-            const cell = this.CellAt(event);
+            const touch = event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents;
+            if (!touch && document.pointerLockElement !== _canvas && _canvas.requestPointerLock && !this.captureFailed) {
+                this.Capture();
+                return;
+            }
+            const box = _canvas.getBoundingClientRect();
+            const point = !touch && this.pointer ? this.pointer : {
+                x: (event.clientX - box.left) * _canvas.width / box.width,
+                y: (event.clientY - box.top) * _canvas.height / box.height
+            };
+            const cell = this.CellAt(point);
             if (cell >= 0 && this.galaxy.CanEnter(this.cells[cell])) _choose(this.cells[cell]);
         });
         _canvas.addEventListener("keydown", event => {
@@ -45,20 +69,29 @@ class GalaxyMap {
         });
     }
 
-    CellAt(_event) {
-        const box = this.canvas.getBoundingClientRect();
-        const x = Math.floor(((_event.clientX - box.left) * 504 / box.width - 184) / 16);
-        const y = Math.floor(((_event.clientY - box.top) * 384 / box.height - 128) / 16);
+    Capture() {
+        this.captureFailed = false;
+        if (this.canvas.requestPointerLock) RequestGameMouse(this.canvas).catch(() => { this.captureFailed = true; });
+    }
+
+    FocusPoint() {
+        return { x: 192 + this.focus % 8 * 16, y: 136 + Math.floor(this.focus / 8) * 16 };
+    }
+
+    CellAt(point) {
+        const x = Math.floor((point.x - 184) / 16);
+        const y = Math.floor((point.y - 128) / 16);
         return x >= 0 && x < 8 && y >= 0 && y < 8 ? y * 8 + x : -1;
     }
 
-    Open(_id) {
+    Open(_id, capture) {
         this.focus = this.cells.indexOf(_id);
         this.keyboardFocus = false;
         this.pointer = null;
         this.canvas.style.cursor = "";
         this.canvas.hidden = false;
         this.canvas.focus();
+        if (capture) this.Capture();
         this.Draw();
     }
 

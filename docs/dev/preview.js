@@ -14,6 +14,8 @@
     const galaxy = new Galaxy();
     const fleet = new Image();
     let systemId = 1;
+    let systemTens = null;
+    let practiceFlight = false;
     const panel = document.querySelector(".panel");
     const instruments = new Cockpit(panel);
     const mapButton = document.querySelector("#map");
@@ -30,6 +32,7 @@
     } catch (_error) { console.warn("Could not load local flight data.", _error); }
 
     function _SaveGalaxy() {
+        if (practiceFlight) return;
         try {
             localStorage.setItem(SAVE_KEY, JSON.stringify({ system: systemId, galaxy: galaxy.Save(flight) }));
         } catch (_error) { console.warn("Could not store local flight data.", _error); }
@@ -270,7 +273,7 @@
                 if (++endingFrame >= 128) {
                     _SetFlight(false);
                     _ShowTitle(true);
-                    highscores.Offer(galaxy.score);
+                    if (!practiceFlight) highscores.Offer(galaxy.score);
                     return;
                 }
 
@@ -456,11 +459,12 @@
         }
         try {
             if (!canvas.requestPointerLock) return failed();
-            canvas.requestPointerLock()?.catch(failed);
+            RequestGameMouse(canvas).catch(failed);
         } catch { failed(); }
     }
 
     function _SetPaused(_paused) {
+        systemTens = null;
         paused = _paused;
         _ShowTouchControls();
         ++lockAttempt;
@@ -540,9 +544,8 @@
     }
 
     function _MoveAim(dx, dy) {
-        const bounds = canvas.getBoundingClientRect();
-        aimPoint.x = Math.max(0, Math.min(canvas.width, aimPoint.x + dx * canvas.width / bounds.width));
-        aimPoint.y = Math.max(0, Math.min(canvas.height, aimPoint.y + dy * canvas.height / bounds.height));
+        aimPoint.x = Math.max(0, Math.min(canvas.width - 1, aimPoint.x + dx));
+        aimPoint.y = Math.max(0, Math.min(canvas.height - 1, aimPoint.y + dy));
         const x = Math.round(aimPoint.x) - canvas.width / 2;
         const y = Math.round(aimPoint.y) - canvas.height / 2;
         controls.x = x;
@@ -569,7 +572,7 @@
         if (touch === touchMode) return;
         _ReleaseMouse();
         touchMode = touch;
-        if (touch && document.pointerLockElement === canvas) document.exitPointerLock();
+        if (touch && document.pointerLockElement) document.exitPointerLock();
         _ShowTouchControls();
     }, true);
 
@@ -584,7 +587,9 @@
     });
     canvas.addEventListener("pointermove", event => {
         if (aimTouch?.id !== event.pointerId) return;
-        _MoveAim(event.clientX - aimTouch.x, event.clientY - aimTouch.y);
+        const box = canvas.getBoundingClientRect();
+        _MoveAim((event.clientX - aimTouch.x) * canvas.width / box.width,
+            (event.clientY - aimTouch.y) * canvas.height / box.height);
         aimTouch.x = event.clientX;
         aimTouch.y = event.clientY;
     });
@@ -662,13 +667,31 @@
         if (flight) _SetPaused(true);
         start.hidden = titleButton.hidden = true;
         document.querySelector(".ship").hidden = true;
-        map.Open(systemId);
+        map.Open(systemId, !touchMode);
     }
     mapButton.addEventListener("click", _OpenMap);
     const title = document.querySelector("#title-screen");
     const highscores = new Highscores();
     const sequence = new TitleSequence(title, effects, () => audio.Play("SWON"), highscores);
     const cadence = document.querySelector("#cadence");
+    const nativeSize = document.querySelector("#native-size");
+    const sizeKey = "spacola.1991.nativeSize";
+    function setNativeSize(enabled) {
+        screen.classList.toggle("native-size", enabled);
+        nativeSize.setAttribute("aria-pressed", String(enabled));
+    }
+    function syncPixelSize() {
+        const ratio = window.devicePixelRatio || 1;
+        screen.style.setProperty("--native-width", 640 / ratio + "px");
+        matchMedia(`(resolution: ${ratio}dppx)`).addEventListener("change", syncPixelSize, { once: true });
+    }
+    syncPixelSize();
+    try { setNativeSize(localStorage.getItem(sizeKey) === "true"); } catch { /* Storage is optional. */ }
+    nativeSize.addEventListener("click", () => {
+        const enabled = !screen.classList.contains("native-size");
+        setNativeSize(enabled);
+        try { localStorage.setItem(sizeKey, String(enabled)); } catch { /* Session only. */ }
+    });
     function setSmooth30(enabled) {
         flightClock.SetSmooth30(enabled);
         sequence.clock.SetSmooth30(enabled);
@@ -762,7 +785,7 @@
     pause.addEventListener("click", () => { if (!pause.disabled && mapCanvas.hidden) _SetPaused(!paused); });
     end.addEventListener("click", () => _SetFlight(false));
     sound.addEventListener("click", _ToggleSound);
-    window.addEventListener("blur", () => { if (flight) _ReleaseMouse(); });
+    window.addEventListener("blur", () => { systemTens = null; if (flight) _ReleaseMouse(); });
 
     const guide = document.querySelector("#quick-guide");
     let resumeAfterGuide = false;
@@ -777,6 +800,12 @@
     });
     document.querySelector("#guide-button").addEventListener("click", OpenGuide);
     document.addEventListener("keydown", _event => {
+        if (_event.ctrlKey && _event.code === "Escape" && document.pointerLockElement) {
+            _event.preventDefault();
+            _ReleaseMouse();
+            document.exitPointerLock();
+            return;
+        }
         if (guide.open) {
             if (_event.code === "F9") {
                 _event.preventDefault();
@@ -788,6 +817,24 @@
         if (_event.target.id === "language" && !/^F[1-59]$/.test(_event.code)) return;
         if (_event.altKey || _event.metaKey) return;
         const code = _event.code;
+        if (flight && !paused && !endingFrame && !_PlayerInactive() && !_event.ctrlKey &&
+            !_event.target.closest?.("input, textarea, select, [contenteditable=true]") && /^[0-9]$/.test(_event.key)) {
+            _event.preventDefault();
+            if (_event.repeat) return;
+            const digit = Number(_event.key);
+            if (systemTens === null) systemTens = digit * 10;
+            else {
+                const target = systemTens + digit;
+                systemTens = null;
+                if (target >= 1 && target <= galaxy.systems.length) {
+                    if (!practiceFlight) _SaveGalaxy();
+                    practiceFlight = true;
+                    systemId = target;
+                    _SetFlight(true);
+                }
+            }
+            return;
+        }
         if (endingFrame && code !== "F5") return;
         if (code === "F8" && !mapCanvas.hidden && !_event.ctrlKey) {
             if (!_event.repeat) {
@@ -804,7 +851,8 @@
             _OpenMap();
         } else if (code === "KeyM" && flight) {
             _OpenMap();
-        } else if (code === "Escape" && !mapCanvas.hidden) {
+        } else if (code === "Escape" && !_event.ctrlKey && !mapCanvas.hidden) {
+            if (document.pointerLockElement === mapCanvas) document.exitPointerLock();
             mapCanvas.hidden = true;
             if (!flight) {
                 start.hidden = false;
