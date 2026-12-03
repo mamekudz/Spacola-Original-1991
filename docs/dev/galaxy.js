@@ -697,7 +697,7 @@ class StarSystem {
         if (kind === "R") { gear.missiles++; box.rockets--; }
         if (kind === "C") galaxy.lives++;
         if (kind === "S") flight.shieldTicks += 30*TIMER_HZ;
-        if (kind === "D") this.cargo = Math.min(7, this.cargo*2);
+        if (kind === "D" && this.cargo < 7) this.cargo = Math.min(7, this.cargo*2);
         if (kind === "F") this.canteenTicks = 10*TIMER_HZ;
         if (kind === "A" || kind === "W") {
             for (const pickup of this.pickups) if (Boolean(pickup.ware) === (kind === "W")) pickup.collector = {x:box.x,y:box.y};

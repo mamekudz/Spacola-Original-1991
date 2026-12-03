@@ -366,8 +366,16 @@
             for (const box of system.nearSupplies) {
                 // $23E6A sets the supply object's half-extents to 10 on both axes.
                 if (contactPhase !== 0 || _PlayerInactive() || !ObjectsOverlap(box, flight, 15)) continue;
+                const previousCargo = system.cargo;
                 const used = system.UseSupply(box,galaxy,flight);
-                if (used) { audio.Play(used === "C" ? "CREDIT" : used === "F" ? "FALSCALL" : "GETWARE"); _SaveGalaxy(); }
+                if (!used) continue;
+                // Original contact handlers at $1633C-$16598 (including the TOS header).
+                if (used === "D") {
+                    if (system.cargo > previousCargo) audio.Play("GETWARE");
+                } else if (box.kind === "E") {
+                    audio.Play(used === "C" ? "CREDIT" : used === "F" ? "FALSCALL" : "PANEL");
+                }
+                _SaveGalaxy();
             }
             for (const r of [...system.rocks]) {
                 const shot = flight.shots.findIndex(p => Crossed(WorldDelta((p.oldX??p.x)-r.oldX),WorldDelta((p.oldY??p.y)-r.oldY),
