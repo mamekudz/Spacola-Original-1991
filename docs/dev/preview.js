@@ -74,6 +74,8 @@
     let aimPoint = null;
     let lockAttempt = 0;
     let requestingLock = false;
+    let rightHeld = false;
+    let pendingThrust = false;
     const mouseStatus = document.querySelector("#mouse-status");
     const radio = document.querySelector("#radio");
     let radioMessage = "";
@@ -287,7 +289,10 @@
             if (_PlayerInactive()) flight.AdvanceShots(step);
             const oldX = flight.x;
             const oldY = flight.y;
-            if (!_PlayerInactive() && flight.Step({ ...controls, fire: pendingFire, held: controls.fire, gear:galaxy.gear, targets:galaxy.current.visible }, step)) audio.Play("SHOT");
+            // Keep a short press that starts and ends between two simulation steps.
+            const thrust = !_PlayerInactive() && (controls.thrust || pendingThrust);
+            pendingThrust = false;
+            if (!_PlayerInactive() && flight.Step({ ...controls, thrust, fire: pendingFire, held: controls.fire, gear:galaxy.gear, targets:galaxy.current.visible }, step)) audio.Play("SHOT");
             // $1627A compares the squared integer displacement per game update.
             const speedSquared = Math.floor(flight.vx * step) ** 2 + Math.floor(flight.vy * step) ** 2;
             const band = speedSquared >= 40000 ? 2 : Number(speedSquared >= 2500);
@@ -295,10 +300,10 @@
                 speedBand = band;
                 if (band) _PanelMessage(band + 5);
             }
-            if (controls.thrust && !engineVoice) {
+            if (thrust && !engineVoice) {
                 audio.Engine(true);
                 engineVoice = true;
-            } else if (!controls.thrust && engineVoice) {
+            } else if (!thrust && engineVoice) {
                 audio.Engine(false);
                 engineVoice = false;
             }
@@ -422,7 +427,7 @@
                     audio.Play("FINITO");
                     mapButton.hidden = pause.hidden = end.hidden = true;
                     document.querySelector("#instructions").hidden = true;
-                    if (document.pointerLockElement === canvas) document.exitPointerLock();
+                    if (document.pointerLockElement === canvas) gameMouse.Exit();
                 } else {
                     system.aliens = 0;
                     if (!system.delivered) system.cargo = 1;
@@ -437,7 +442,9 @@
                 const variant = [1, 5, 6, 7][galaxy.current.RandomWord() & 3];
                 playerExplosion = { x: flight.x, y: flight.y, vx: flight.vx, vy: flight.vy, age: 0, frames: EFFECT_SHAPES["burst" + variant] };
                 bursts.push(playerExplosion);
+                const resumeThrust = rightHeld && document.pointerLockElement === canvas;
                 _ReleaseMouse();
+                rightHeld = controls.thrust = resumeThrust;
                 audio.Play("EXPL2");
                 if (galaxy.lives) audio.Play("SURF");
                 flight.vx = flight.vy = 0;
@@ -451,6 +458,10 @@
 
     function _CaptureMouse() {
         if (touchMode || !flight || paused || endingFrame || !mapCanvas.hidden || requestingLock || document.pointerLockElement === canvas) return;
+        if (gameMouse.released) {
+            mouseStatus.hidden = false;
+            return;
+        }
         const attempt = ++lockAttempt;
         requestingLock = true;
         function failed() {
@@ -460,7 +471,7 @@
         }
         try {
             if (!canvas.requestPointerLock) return failed();
-            RequestGameMouse(canvas).catch(failed);
+            gameMouse.Request(canvas).catch(failed);
         } catch { failed(); }
     }
 
@@ -478,7 +489,7 @@
         pause.textContent = GameText(paused ? "Resume (F4)" : "Pause (F4)");
         if (paused) {
             _SaveGalaxy();
-            if (document.pointerLockElement === canvas) document.exitPointerLock();
+            if (document.pointerLockElement === canvas) gameMouse.Exit();
         } else {
             request = requestAnimationFrame(_Tick);
             _CaptureMouse();
@@ -534,6 +545,8 @@
     }
 
     function _ReleaseMouse() {
+        rightHeld = false;
+        pendingThrust = false;
         aimTouch = null;
         actionTouches.clear();
         for (const button of touchBar.children) button.classList.remove("active");
@@ -555,11 +568,37 @@
     }
 
     function _ReadMouse(_event) {
-        if (touchMode || !flight || paused || _PlayerInactive() || endingFrame || document.pointerLockElement !== canvas) return;
-        if (_event.type === "mousemove") _MoveAim(_event.movementX, _event.movementY);
-        if ((_event.buttons & 1) && !controls.fire) pendingFire = true;
-        controls.fire = Boolean(_event.buttons & 1);
-        controls.thrust = Boolean(_event.buttons & 2);
+        if (touchMode || _event.pointerType === "touch") return;
+        // Releases must also reach us during transitions and when both buttons were held.
+        if (_event.type === "mouseup" || _event.type === "pointerup") {
+            if (_event.button === 0 || !(_event.buttons & 1)) controls.fire = false;
+            if (_event.button === 2 || !(_event.buttons & 2)) {
+                rightHeld = false;
+                controls.thrust = false;
+            }
+            return;
+        }
+        if (!flight || paused || endingFrame || !mapCanvas.hidden) return;
+        if (_event.type === "mousedown" && _event.button === 2 &&
+            (document.pointerLockElement === canvas || screen.contains(_event.target))) {
+            _event.preventDefault();
+            gameMouse.released = false;
+            rightHeld = true;
+            if (document.pointerLockElement !== canvas) {
+                _CaptureMouse();
+                return;
+            }
+            pendingThrust = !_PlayerInactive();
+            controls.thrust = true;
+            return;
+        }
+        if (_PlayerInactive() || document.pointerLockElement !== canvas) return;
+        if (_event.type === "mousemove") {
+            _MoveAim(_event.movementX, _event.movementY);
+        } else if (_event.button === 0) {
+            if (!controls.fire) pendingFire = true;
+            controls.fire = true;
+        }
     }
 
     function _ShowTouchControls() {
@@ -573,7 +612,7 @@
         if (touch === touchMode) return;
         _ReleaseMouse();
         touchMode = touch;
-        if (touch && document.pointerLockElement) document.exitPointerLock();
+        if (touch && document.pointerLockElement) gameMouse.Exit();
         _ShowTouchControls();
     }, true);
 
@@ -625,16 +664,37 @@
             if (actionTouches.has(event.pointerId)) _SetTouchAction(event.pointerId, null);
         });
     }
-    document.addEventListener("visibilitychange", () => { if (document.hidden) _ReleaseMouse(); });
+    function FreeGameMouse() {
+        gameMouse.released = true;
+        ++lockAttempt;
+        requestingLock = false;
+        _ReleaseMouse();
+        gameMouse.Exit();
+        mouseStatus.hidden = touchMode || !flight || paused || Boolean(endingFrame);
+    }
+    document.addEventListener("visibilitychange", () => { if (document.hidden) FreeGameMouse(); });
+    window.addEventListener("pagehide", FreeGameMouse);
 
-    for (const type of ["mousemove", "mousedown", "mouseup"]) {
-        document.addEventListener(type, _ReadMouse);
+    for (const type of ["mousemove", "mousedown", "mouseup", "pointerup"]) {
+        window.addEventListener(type, _ReadMouse, true);
     }
     document.addEventListener("pointerlockchange", () => {
         ++lockAttempt;
         requestingLock = false;
-        const captured = document.pointerLockElement === canvas;
-        if (captured && (!flight || paused || endingFrame || !mapCanvas.hidden)) document.exitPointerLock();
+        const locked = document.pointerLockElement;
+        if (locked && (gameMouse.released || locked !== gameMouse.target || locked.hidden)) {
+            document.exitPointerLock();
+            return;
+        }
+        // Browsers can consume Escape without delivering a keydown to the page.
+        if (!locked && gameMouse.locked) {
+            gameMouse.released = true;
+            gameMouse.target = null;
+        }
+        gameMouse.locked = Boolean(locked);
+        const captured = locked === canvas;
+        if (captured && (!flight || paused || endingFrame || !mapCanvas.hidden)) gameMouse.Exit();
+        if (captured && !touchMode) controls.thrust = rightHeld;
         if (!captured && !touchMode) _ReleaseMouse();
         mouseStatus.hidden = touchMode || captured || !flight || paused || Boolean(endingFrame);
     });
@@ -642,7 +702,19 @@
         requestingLock = false;
         mouseStatus.hidden = touchMode || !flight || paused || Boolean(endingFrame) || document.pointerLockElement === canvas;
     });
-    canvas.addEventListener("contextmenu", _event => _event.preventDefault());
+    // With another button held, Pointer Events report a button transition as pointermove.
+    function ReadThrustEdge(event) {
+        if (event.pointerType !== "mouse" || event.button !== 2 || document.pointerLockElement !== canvas) return;
+        const down = Boolean(event.buttons & 2);
+        if (down && !rightHeld && flight && !paused && !_PlayerInactive() && !endingFrame) pendingThrust = true;
+        rightHeld = controls.thrust = down;
+    }
+    window.addEventListener("pointerdown", ReadThrustEdge, true);
+    window.addEventListener("pointermove", ReadThrustEdge, true);
+    window.addEventListener("pointercancel", event => {
+        if (event.pointerType === "mouse" && !touchMode) _ReleaseMouse();
+    }, true);
+    screen.addEventListener("contextmenu", event => event.preventDefault());
     const map = new GalaxyMap(mapCanvas, galaxy, effects, id => {
         _ShowRadio("");
         systemId = id;
@@ -786,16 +858,20 @@
         _ShowTitle(false);
     });
     start.addEventListener("click", _OpenMap);
-    screen.addEventListener("click", () => { if (!flight) _OpenMap(); else _CaptureMouse(); });
+    screen.addEventListener("click", () => {
+        gameMouse.released = false;
+        if (!flight) _OpenMap();
+        else _CaptureMouse();
+    });
     pause.addEventListener("click", () => { if (!pause.disabled && mapCanvas.hidden) _SetPaused(!paused); });
     end.addEventListener("click", () => _SetFlight(false));
     sound.addEventListener("click", _ToggleSound);
-    window.addEventListener("blur", () => { systemTens = null; if (flight) _ReleaseMouse(); });
+    window.addEventListener("blur", () => { systemTens = null; FreeGameMouse(); });
 
     const accounts = document.querySelector("#accounts");
     const certificate = document.querySelector("#certificate");
     function ShowAccounts(retirement) {
-        if (document.pointerLockElement) document.exitPointerLock();
+        if (document.pointerLockElement) gameMouse.Exit();
         document.querySelector("#accounts-heading").textContent = GameText(retirement ? "Pension notice" : "Account statement");
         document.querySelector("#settlement").hidden = retirement;
         document.querySelector("#account-next").hidden = retirement;
@@ -843,10 +919,9 @@
     document.querySelector("#guide-button").addEventListener("click", OpenGuide);
     document.addEventListener("keydown", _event => {
         if (/^F(?:[1-9]|1[0-2])$/.test(_event.code)) _event.preventDefault();
-        if (_event.ctrlKey && _event.code === "Escape" && document.pointerLockElement) {
-            _event.preventDefault();
-            _ReleaseMouse();
-            document.exitPointerLock();
+        if (_event.code === "Escape" && (document.pointerLockElement || requestingLock || gameMouse.target)) {
+            if (_event.ctrlKey) _event.preventDefault();
+            FreeGameMouse();
             return;
         }
         if (accounts.open) {
@@ -907,7 +982,7 @@
         } else if (code === "KeyM" && flight) {
             _OpenMap();
         } else if (code === "Escape" && !_event.ctrlKey && !mapCanvas.hidden) {
-            if (document.pointerLockElement === mapCanvas) document.exitPointerLock();
+            if (document.pointerLockElement === mapCanvas) gameMouse.Exit();
             mapCanvas.hidden = true;
             if (!flight) {
                 start.hidden = false;
@@ -917,9 +992,7 @@
             if (!_event.repeat) _ToggleSound();
         } else if (flight && ["Space", "F4"].includes(code)) {
             if (!_event.repeat && !pause.disabled && mapCanvas.hidden) _SetPaused(!paused);
-        } else if (flight && code === "Escape" && !paused) {
-            _ReleaseMouse();
-            if (document.pointerLockElement === canvas) document.exitPointerLock();
+
         } else if (flight && code === "F3") {
             _SetFlight(false);
         } else return;

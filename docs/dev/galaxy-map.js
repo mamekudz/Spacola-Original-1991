@@ -1,13 +1,27 @@
 "use strict";
 
-async function RequestGameMouse(canvas) {
-    try {
-        await canvas.requestPointerLock({ unadjustedMovement: true });
-    } catch (error) {
-        if (error.name !== "NotSupportedError") throw error;
-        await canvas.requestPointerLock();
+// Only a fresh game click may recapture the pointer after Escape or focus loss.
+const gameMouse = {
+    released: false,
+    target: null,
+    locked: false,
+    async Request(canvas) {
+        if (this.released) return;
+        this.target = canvas;
+        try {
+            // Use the browser's standard relative input and native Escape handling.
+            await canvas.requestPointerLock();
+        } catch (error) {
+            if (this.target === canvas) this.target = null;
+            throw error;
+        }
+    },
+    Exit() {
+        this.locked = false;
+        this.target = null;
+        if (document.pointerLockElement) document.exitPointerLock();
     }
-}
+};
 
 class GalaxyMap {
     constructor(_canvas, _galaxy, _image, _choose, _drawHeading) {
@@ -43,6 +57,7 @@ class GalaxyMap {
             event.stopPropagation();
             const touch = event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents;
             if (!touch && document.pointerLockElement !== _canvas && _canvas.requestPointerLock && !this.captureFailed) {
+                gameMouse.released = false;
                 this.Capture();
                 return;
             }
@@ -71,7 +86,7 @@ class GalaxyMap {
 
     Capture() {
         this.captureFailed = false;
-        if (this.canvas.requestPointerLock) RequestGameMouse(this.canvas).catch(() => { this.captureFailed = true; });
+        if (this.canvas.requestPointerLock) gameMouse.Request(this.canvas).catch(() => { this.captureFailed = true; });
     }
 
     FocusPoint() {
@@ -91,7 +106,7 @@ class GalaxyMap {
         this.canvas.style.cursor = "";
         this.canvas.hidden = false;
         this.canvas.focus();
-        if (capture) this.Capture();
+        if (capture && !gameMouse.released) this.Capture();
         this.Draw();
     }
 
