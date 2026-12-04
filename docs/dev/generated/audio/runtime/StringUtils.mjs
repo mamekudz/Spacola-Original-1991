@@ -1,13 +1,1 @@
-// String helpers used by Sounds (from µLib StringUtils.mjs).
-
-String.prototype.suffix = function () {
-	const s = String(this.valueOf());
-	const i = s.lastIndexOf(".");
-	return (i > -1 ? s.substring(i + 1) : s).toLowerCase();
-};
-
-String.prototype.withoutSuffix = function () {
-	const s = String(this.valueOf());
-	const i = s.lastIndexOf(".");
-	return i > -1 ? s.substring(0, i) : s;
-};
+String.prototype.suffix=function(){const t=String(this.valueOf()),n=t.lastIndexOf(".");return(n>-1?t.substring(n+1):t).toLowerCase()},String.prototype.withoutSuffix=function(){const t=String(this.valueOf()),n=t.lastIndexOf(".");return n>-1?t.substring(0,n):t};

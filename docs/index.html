@@ -25,8 +25,22 @@
         nav { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: center; padding: 1rem; }
         .language { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; color: #ccc; }
         .language select { font: inherit; color-scheme: dark; }
-        #quick-guide { width: min(32rem, 90vw); background: #080808; color: white; border: 1px solid white; }
-        #quick-guide::backdrop { background: rgb(0 0 0 / 65%); }
+        #quick-guide { width: min(64rem, 96vw); max-height: 96dvh; padding: clamp(14px, 3vw, 36px);
+            background: black; color: white; border: 0; font: clamp(16px, 1.7vw, 21px)/1.45 monospace; }
+        #quick-guide::backdrop { background: black; }
+        #guide-heading { margin: 0; padding-bottom: .45em; border-bottom: 3px double; font-size: 1.45em; }
+        #quick-guide section { display: grid; grid-template-columns: 1fr 1fr; gap: 2em; }
+        #quick-guide dl { display: grid; grid-template-columns: auto 1fr; gap: .45em .9em; align-content: start; }
+        #quick-guide dt { text-align: center; font-weight: bold; }
+        #quick-guide dd { margin: 0; }
+        #quick-guide p { margin: .4em 0 1em; }
+        #quick-guide form { display: flex; align-items: center; flex-wrap: wrap; gap: .6em;
+            border-top: 1px solid; padding-top: 1em; }
+        #quick-guide select, #quick-guide button { font: inherit; color: white; background: black;
+            border: 1px solid; border-radius: 0; padding: .2em .55em; }
+        #quick-guide button { margin-left: auto; }
+        #quick-guide button:is(:hover,:focus) { color: black; background: white; }
+        @media (max-width: 720px) { #quick-guide section { grid-template-columns: 1fr; gap: 0; } }
         #accounts { color: #eee; background: #101010; border: 1px solid; text-align: center; max-width: 95vw; }
         #accounts::backdrop { background: rgb(0 0 0 / 75%); }
         #accounts dl { display: grid; grid-template-columns: 1fr auto; text-align: left; gap: .35rem 1rem; }
@@ -76,14 +90,14 @@
 <body>
     <main>
         <div class="screen">
-            <img class="cockpit" src="dev/media/images/SPACOLA.png" width="640" height="400" alt="Spacola cockpit">
+            <img class="cockpit" src="dev/media/images/SPACOLA.webp" width="640" height="400" alt="Spacola cockpit">
             <canvas class="flight" width="504" height="384" aria-label="Flight area" hidden></canvas>
             <canvas class="panel" width="120" height="240" hidden aria-label="Ship instruments"></canvas>
             <canvas class="map" width="504" height="384" hidden tabindex="0" aria-label="Galaxy map. Use arrow keys and Enter to select a system."></canvas>
             <canvas class="radar" width="112" height="112" hidden></canvas>
-            <div class="ship"><img id="player" src="dev/generated/player.png" alt="Player ship"></div>
+            <div class="ship"><img id="player" src="dev/generated/player.webp" alt="Player ship"></div>
             <section id="title-screen" aria-label="Spacola">
-                <img src="dev/media/images/TITLE.png" width="640" height="400" alt="Spacola 1991">
+                <img src="dev/media/images/TITLE.webp" width="640" height="400" alt="Spacola 1991">
                 <canvas width="640" height="400" hidden></canvas>
             </section>
         </div>
@@ -96,7 +110,7 @@
         </div>
         <nav aria-label="Flight controls">
             <button id="title-button" hidden>Title</button>
-            <audio id="title-track" loop src="dev/media/music/SPACOLA-TITLE.wav" preload="metadata"></audio>
+            <audio id="title-track" loop src="dev/media/music/SPACOLA-TITLE.webm" preload="metadata"></audio>
             <button id="show-cockpit">Cockpit</button>
             <button id="start">Start flight (F1)</button>
             <button id="map" hidden>Galaxy map (M)</button>
@@ -118,7 +132,7 @@
                 <dt>Balance</dt><dd id="balance"></dd>
             </dl>
             <div id="certificate" hidden>
-                <img src="dev/media/images/SPA_RENT.png" width="640" style="height:auto" alt="Pension notice">
+                <img src="dev/media/images/SPA_RENT.webp" width="640" style="height:auto" alt="Pension notice">
                 <output id="capital" aria-label="Balance"></output>
                 <output id="monthly" aria-label="Monthly pension"></output>
             </div>
@@ -128,9 +142,28 @@
         </dialog>
         <dialog id="quick-guide" aria-labelledby="guide-heading">
             <h2 id="guide-heading">Quick guide</h2>
-            <p id="guide-keys"></p>
-            <p id="guide-flight"></p>
-            <form method="dialog"><button autofocus>OK</button></form>
+            <section>
+                <dl>
+                    <dt>F1</dt><dd>Start game.</dd>
+                    <dt>M</dt><dd>Galaxy map</dd>
+                    <dt>F3</dt><dd>End flight</dd>
+                    <dt data-translate>F4 or Space</dt><dd>Pause game</dd>
+                    <dt>F5</dt><dd>Toggle sound.</dd>
+                    <dt>Ctrl+Esc</dt><dd>Release mouse</dd>
+                </dl>
+                <dl>
+                    <dt>·</dt><dd>Moving radar contact</dd>
+                    <dt>□</dt><dd>Space station</dd>
+                    <dt>⋄</dt><dd>Small diamond: supply container</dd>
+                    <dt>◇</dt><dd>Large diamond: delivery destination</dd>
+                </dl>
+            </section>
+            <p>Aim with the mouse. Hold the right button for thrust and the left to fire.</p>
+            <p>Collect loose cargo and take it to the large diamond. Other stations take your cargo without payment.</p>
+            <form method="dialog">
+                <label for="guide-language">Language</label><select id="guide-language"></select>
+                <button autofocus><span>Continue</span> (F9)</button>
+            </form>
         </dialog>
         <form id="highscore-form" class="controls" hidden>
             <label for="highscore-name">Highscore name</label>
