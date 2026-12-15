@@ -57,7 +57,7 @@
             #accounts::backdrop { background: transparent; }
             #certificate { width: 100%; }
         }
-        #atlas-book { color: #ddd; }
+        #atlas-book { color: #ddd; display:inline-block; padding:.5rem .8rem; border:1px solid #888; border-radius:4px; text-decoration:none; } .manual-access { margin-bottom:.6rem; }
         button { font: inherit; min-width: 3rem; padding: .4rem; }
         #cadence[aria-pressed="true"], #native-size[aria-pressed="true"] { background: #fff; color: #111; outline: 2px solid #888; }
         #touch-controls { display: flex; justify-content: center; gap: .35rem; padding: .35rem; }
@@ -89,6 +89,7 @@
 </head>
 <body>
     <main>
+        <header class="manual-access"><a id="atlas-book" href="books/Spacola-en-US.pdf" target="_blank" rel="noopener">Manual (PDF)</a></header>
         <div class="screen">
             <img class="cockpit" src="dev/media/images/SPACOLA.webp" width="640" height="400" alt="Spacola cockpit">
             <canvas class="flight" width="504" height="384" aria-label="Flight area" hidden></canvas>
@@ -121,7 +122,6 @@
             <button id="cadence" type="button" aria-pressed="false">Smooth 30 fps</button>
             <button id="native-size" type="button" aria-pressed="false" title="640 × 400">1:1</button>
             <span class="language"><label for="language">Language</label><select id="language"></select></span>
-            <a id="atlas-book" href="books/Spacola-en-US.pdf" target="_blank" rel="noopener">Star Atlas (PDF)</a>
         </nav>
         <dialog id="accounts" aria-labelledby="accounts-heading">
             <h2 id="accounts-heading"></h2>
