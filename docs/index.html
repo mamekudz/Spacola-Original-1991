@@ -67,7 +67,14 @@
         @media (orientation: landscape) and (pointer: coarse) {
             main { width: min(100%, 640px, calc((100svh - 56px) * 1.6)); }
         }
-    </style>
+    
+/* Public license notice: keep outside the game canvas. */
+.game-license-notice{display:block;box-sizing:border-box;margin:12px 0;padding:10px 12px;border:1px solid #838b91;border-left:4px solid #ffcf78;border-radius:4px;background:#222629;color:#f5f5f5;font:14px/1.5 system-ui,sans-serif;overflow-wrap:anywhere;text-align:left}
+.game-license-notice p{margin:0 0 4px}
+.game-license-notice a{display:inline-block;color:#ffdc9b;background:transparent;border:0;border-radius:2px;padding:4px 2px;text-decoration:underline;text-underline-offset:3px;font:inherit}
+.game-license-notice a:hover{color:#fff;background:#3a4248}
+.game-license-notice a:focus-visible{outline:2px solid #fff;outline-offset:3px}
+</style>
     <script src="dev/generated/languages.js" defer></script>
     <script src="dev/browser-game-language.js" defer></script>
     <script src="dev/language.js" defer></script>
@@ -90,6 +97,12 @@
 <body>
     <main>
         <header class="manual-access"><a id="atlas-book" href="books/Spacola-en-US.pdf" target="_blank" rel="noopener">Manual (PDF)</a></header>
+<aside class="game-license-notice">
+  <p lang="de"><strong>Kostenlos spielen heißt nicht frei weiterverwenden.</strong> Grafiken, Code und Spielinhalte bleiben geschützt, soweit gesetzlich vorgesehen.</p>
+  <p lang="en"><strong>Free to play does not mean free to reuse.</strong> Graphics, code and game content remain protected where applicable by law.</p>
+  <a href="https://github.com/mamekudz/Spacola-Original-1991/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" lang="en">License / Lizenz</a> · <a href="https://github.com/mamekudz/Spacola-Original-1991/blob/main/RIGHTS.md" target="_blank" rel="noopener noreferrer" lang="de">Nutzungsrechte / Usage rights</a>
+</aside>
+
         <div class="screen">
             <img class="cockpit" src="dev/media/images/SPACOLA.webp" width="640" height="400" alt="Spacola cockpit">
             <canvas class="flight" width="504" height="384" aria-label="Flight area" hidden></canvas>
