@@ -16,3 +16,7 @@ beibehalten. Die Spielseite verlinkt je Sprache die zugehörigen Dateien.
 - [한국어: 제한적 이용 라이선스 및 권리 유보](LICENSE.ko-KR.md) · [저작권과 이용](RIGHTS.ko-KR.md)
 - [Русский: Лицензия на ограниченное использование и сохранение прав](LICENSE.ru-RU.md) · [Авторские права и использование](RIGHTS.ru-RU.md)
 - [简体中文: 有限使用许可与权利保留](LICENSE.zh-CN.md) · [著作权与使用](RIGHTS.zh-CN.md)
+
+## Website pages
+
+Run `node legal/build-pages.mjs docs` from the repository root to regenerate the standalone HTML pages in `docs/legal/`. Game links open the selected language on the same website. Source text hashes are checked before generation; review all translations when the canonical texts change.
