@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-30",
+  "license_source": "../LICENSE",
+  "license_sha256": "96188730e1f2b378460d315be32d0cf098106a5bec7ffc8f4d6a81bab5ab6226",
+  "rights_source": "../RIGHTS.md",
+  "rights_sha256": "9aefa27c001b20fcffae8a2aa6909c6a842e95857f79c59a47012b63f57d55ff",
+  "locales": [
+    "en-US",
+    "de-DE",
+    "es-ES",
+    "fr-FR",
+    "ja-JP",
+    "ko-KR",
+    "ru-RU",
+    "zh-CN"
+  ],
+  "translations": "Informational translations; original English LICENSE remains authoritative."
+}

@@ -1,0 +1,136 @@
+[
+    {
+        "main": 1,
+        "minor": 9,
+        "revision": 4,
+        "date": "2026-12-30 12:50",
+        "info": [
+            "Publish only encrypted game packages and remove the separate plain browser distribution.<context=\"release note\"/>",
+            "Keep the existing partial WASM simulation; full core conversion awaits additional converter support.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 9,
+        "revision": 3,
+        "date": "2026-12-30 12:35",
+        "info": [
+            "Correct the encrypted browser launch layout and localized license access.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 9,
+        "revision": 2,
+        "date": "2026-12-30 01:27",
+        "info": [
+            "Bind browser module URLs to the published build and wait for its active service worker to prevent mixed cached releases.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 9,
+        "revision": 1,
+        "date": "2026-12-30 01:22",
+        "info": [
+            "Handle CDN gzip Content-Length without rejecting valid encrypted WASM pilot files; keep decoded stream size limits enforced.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 9,
+        "revision": 0,
+        "date": "2026-12-30 00:49",
+        "info": [
+            "Clarify free personal noncommercial play and prior written permission for commercial use in license 1.1 and current manual notices; preserve public GitHub Pages access.<context=\"release note\"/>",
+            "Add an encrypted WebAssembly pilot and integer device-pixel display scaling while preserving the original game-specific controls.<context=\"release note\"/>",
+            "Publish an additional encrypted WASM pilot with anonymous GitHub Pages access, an explicit scope description and preserved full browser edition.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 8,
+        "revision": 0,
+        "date": "2026-12-02 11:19",
+        "info": [
+            "Added a persistent 1:1 display option for the original 640 × 400 picture.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 7,
+        "revision": 0,
+        "date": "2026-12-01 12:09",
+        "info": [
+            "Corrected the monochrome cargo display for all eight goods. Browser tests check all 512 pixels per item as well as inventory, delivery, and payment.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 6,
+        "revision": 0,
+        "date": "2026-12-01 11:58",
+        "info": [
+            "The solar system selector displays the SP_LEVEL frame and coffee button over the starfield and uses the title font for the heading.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 5,
+        "revision": 0,
+        "date": "2026-12-01 11:51",
+        "info": [
+            "Further solar systems unlock after the first delivery. Loading a saved cargo thief preserves station coordinates.<context=\"release note\"/>",
+            "Docking, supply pickups, loose cargo, and aliens use the contact boxes and phases found in the 68000 code. Repeated station contacts have a cooldown.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 4,
+        "revision": 0,
+        "date": "2026-11-29 22:12",
+        "info": [
+            "Verified ramming, cargo loss, enemy fire, and protected respawn in the starting system. Free-flying ships update their controls every fourth frame and their positions every frame.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 3,
+        "revision": 0,
+        "date": "2026-11-29 21:15",
+        "info": [
+            "Updated ship and thruster animations, made the waving station crew visible, and added supply contacts and a map cheat for testing system unlocks.<context=\"release note\"/>",
+            "Added the original map pointer and a localized quick guide accessible with F9.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 2,
+        "revision": 0,
+        "date": "2026-11-29 17:15",
+        "info": [
+            "Added the game book in eight languages, updated the READMEs, and added the high-score display.<context=\"release note\"/>",
+            "Adapted frame pacing to the monitor refresh rate and added an optional 30 fps mode.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 1,
+        "revision": 0,
+        "date": "2026-11-29 13:28",
+        "info": [
+            "First standalone JavaScript browser export following the reconstruction work on November 27 and 28, 2026.<context=\"release note\"/>",
+            "Added mouse-controlled flight, the cockpit, radar, solar system selection, enemy ships, and local saves.<context=\"release note\"/>",
+            "Added the title sequence, reconstructed graphics and sound effects, and language switching.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
+        "minor": 0,
+        "revision": 0,
+        "date": "1991-10-03 00:00",
+        "info": [
+            "Original Spacola game for the Atari ST (1991).<context=\"release note\"/>"
+        ]
+    }
+]

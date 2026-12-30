@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "project": "Spacola",
+  "version": "1.9.4",
+  "release": "1.9.4-51876403-6ac2-431c-8328-d08c325f7e3a",
+  "fullWasmCore": false,
+  "plainJavaScript": [
+    "boot.mjs",
+    "worker.mjs",
+    "vendor/browser.mjs",
+    "vendor/index.mjs"
+  ]
+}
