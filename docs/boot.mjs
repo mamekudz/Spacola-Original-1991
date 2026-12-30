@@ -1,4 +1,4 @@
-const RELEASE="1.9.4-51876403-6ac2-431c-8328-d08c325f7e3a";
+const RELEASE="1.10.0-c6bf10f2-d4a9-4e67-ab0d-0a68a4e27595";
 const status=document.querySelector('#status');
 try{
  if(!('serviceWorker' in navigator))throw Error('This pilot needs a browser with service workers over HTTPS or localhost.');

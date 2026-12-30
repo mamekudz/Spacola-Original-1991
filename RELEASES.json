@@ -1,6 +1,18 @@
 [
     {
         "main": 1,
+        "minor": 10,
+        "revision": 0,
+        "date": "2026-12-30 20:30",
+        "info": [
+            "Integrate published µJS2XXL 0.12.0 with a locally generated WASM simulation for all 64 systems, ship methods and the complete preview flight/combat loop.<context=\"release note\"/>",
+            "Preserve galaxy map, controls and version 1/2 saves; persist the deterministic host random state and manage WASM handles and cycle collection.<context=\"release note\"/>",
+            "Add isolated encrypted packaging, fail-closed loading and JS/WASM, save/replay, endurance and desktop/mobile Chromium checks. Publication and shared build migration remain separate.<context=\"release note\"/>",
+            "Publish the verified full WASM simulation as the sole encrypted GitHub Pages edition; remove the obsolete partial-core publishing path.<context=\"release note\"/>"
+        ]
+    },
+    {
+        "main": 1,
         "minor": 9,
         "revision": 4,
         "date": "2026-12-30 12:50",

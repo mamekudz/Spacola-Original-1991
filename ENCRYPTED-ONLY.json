@@ -1,9 +1,10 @@
 {
   "schema": 1,
   "project": "Spacola",
-  "version": "1.9.4",
-  "release": "1.9.4-51876403-6ac2-431c-8328-d08c325f7e3a",
-  "fullWasmCore": false,
+  "version": "1.10.0",
+  "release": "1.10.0-c6bf10f2-d4a9-4e67-ab0d-0a68a4e27595",
+  "simulation": "generated-wasm",
+  "coreSha256": "f0b903238177a5a5ce7458237d69dea57bc4d4e07ea30870322894ea4a54b2ff",
   "plainJavaScript": [
     "boot.mjs",
     "worker.mjs",
